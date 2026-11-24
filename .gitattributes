@@ -1,0 +1,3 @@
+* text=auto eol=lf
+*.{ps1,cmd,bat} text eol=crlf
+*.{png,jpg,jpeg,webp,gif,ico,zip,pdf,xlsx} binary

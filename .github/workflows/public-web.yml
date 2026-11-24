@@ -1,0 +1,57 @@
+# CI de public-web (INF-010): lint, typecheck, pruebas y build para Cloudflare Pages.
+name: public-web
+
+on:
+  pull_request:
+    paths:
+      - 'public-web/**'
+      - '.github/workflows/public-web.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'public-web/**'
+      - '.github/workflows/public-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: public-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: public-web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: public-web/package-lock.json
+
+      # npm ci también ejecuta `nuxt prepare` (postinstall), que genera los tipos de .nuxt/.
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm test
+
+      # Falla si el código del servidor importa módulos de Node sin soporte en Cloudflare.
+      - name: Build (Cloudflare Pages)
+        run: npm run build

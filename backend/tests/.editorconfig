@@ -1,0 +1,6 @@
+# Reglas solo para proyectos de prueba.
+[*.cs]
+# Nombres de prueba con guion bajo: Metodo_escenario_resultado.
+dotnet_diagnostic.CA1707.severity = none
+# xUnit usa el sufijo "Collection" para definiciones de colección.
+dotnet_diagnostic.CA1711.severity = none

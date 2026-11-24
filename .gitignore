@@ -1,0 +1,77 @@
+# ---- Secretos y entorno (NUNCA al repositorio) ----
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key
+secrets.json
+appsettings.*.local.json
+*.local
+.dev.vars
+
+# ---- .NET ----
+bin/
+obj/
+*.user
+*.suo
+*.rsuser
+.vs/
+TestResults/
+*.trx
+coverage*.xml
+coverage*.json
+*.coverage
+
+# ---- Node / Vue / Nuxt ----
+node_modules/
+dist/
+.output/
+.nuxt/
+.nitro/
+.cache/
+.wrangler/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+playwright-report/
+test-results/
+dist-ssr/
+.data/
+*.timestamp-*-*.mjs
+
+# ---- Logs ----
+logs/
+*.log
+
+# ---- Base de datos local ----
+db/data/
+*.dump
+*.backup
+
+# ---- Editores, herramientas y SO ----
+# .vscode: solo se comparten las recomendaciones de extensiones y la config de depuración
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+.claude/settings.local.json
+.idea/
+.fleet/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Documentación Markdown ----
+# Los documentos de trabajo (requerimientos, análisis y plan de tareas) no se versionan.
+# Sí se versionan los README, CONTRIBUTING.md y las plantillas de .github.
+*.md
+!README.md
+!**/README.md
+!CONTRIBUTING.md
+!.github/**/*.md
+task/
+analisis/

@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sitio.AdminApi/Sitio.AdminApi.csproj" />
+    <Project Path="src/Sitio.Application/Sitio.Application.csproj" />
+    <Project Path="src/Sitio.Domain/Sitio.Domain.csproj" />
+    <Project Path="src/Sitio.Infrastructure/Sitio.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sitio.Application.Tests/Sitio.Application.Tests.csproj" />
+    <Project Path="tests/Sitio.Domain.Tests/Sitio.Domain.Tests.csproj" />
+    <Project Path="tests/Sitio.Integration.Tests/Sitio.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

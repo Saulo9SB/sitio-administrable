@@ -1,0 +1,57 @@
+# admin-web
+
+Aplicación de administración: Vue 3 + TypeScript + Vite + Pinia + Vue Router + PrimeVue (tema Aura). Creada en INF-006 con `create-vue`.
+
+## Requisitos
+
+Node.js LTS (`^22.18` o `>=24.12`).
+
+## Comandos
+
+```bash
+npm install
+npm run dev            # servidor de desarrollo (http://localhost:5173)
+npm run lint           # oxlint + ESLint, sin modificar archivos (lint:fix para corregir)
+npm run typecheck      # vue-tsc
+npm test               # Vitest una vez (test:watch para modo observación)
+npm run build          # typecheck + build de producción en dist/
+npm run format:check   # Prettier sin modificar (format para corregir)
+```
+
+Antes de abrir un PR deben pasar `lint`, `typecheck`, `test` y `build`.
+
+## Estructura
+
+```text
+src/
+├── main.ts              ← arranque: Pinia, Router, PrimeVue
+├── plugins/primevue.ts  ← configuración única de PrimeVue (la usan main.ts y las pruebas)
+├── router/index.ts      ← rutas
+├── views/               ← pantallas; pruebas en views/__tests__/
+└── assets/main.css      ← estilos globales mínimos (los colores vienen del tema)
+```
+
+Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`).
+
+## Pruebas
+
+- Vitest + `@vue/test-utils` con entorno `jsdom`.
+- Al montar componentes de PrimeVue, pasar el plugin con la misma configuración de la app:
+
+  ```ts
+  mount(Componente, { global: { plugins: [[PrimeVue, primeVueOptions]] } })
+  ```
+
+- `npm test` usa `scripts/vitest.mjs`. En Windows, si la terminal abre la carpeta como `c:\...` (minúscula, como hace VS Code), Vitest carga sus módulos dos veces y todas las pruebas fallan con *"failed to find the current suite"*. El script arranca Vitest con la letra de unidad en mayúscula. Si ejecutas `npx vitest` directamente y ves ese error, usa `npm test`.
+
+## Integración continua
+
+Workflow: [`.github/workflows/admin-web.yml`](../.github/workflows/admin-web.yml) (INF-009). Corre en cada PR que toca `admin-web/` o el propio workflow, en push a `main` y manualmente.
+
+Pasos (Node 24, `npm ci`): `lint` → `format:check` → `typecheck` → `test` → `build-only`. Si uno falla, el check **`admin-web`** queda en rojo.
+
+**Bloqueo del merge:** en GitHub, *Settings → Branches → main* → "Require status checks to pass" con el check `admin-web`. Requiere el repositorio en GitHub (INF-001).
+
+## Notas
+
+- `npm audit` reporta 5 vulnerabilidades moderadas en `glob`/`minimatch`, que llegan a través de `@vue/test-utils` (dependencia de desarrollo, no se incluye en el build). Se revisará al salir una versión corregida; `npm audit fix --force` bajaría `@vue/test-utils` a una versión con cambios incompatibles.
