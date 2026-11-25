@@ -45,6 +45,17 @@ public sealed class Section : AuditableEntity
     public bool IsVisible { get; private set; }
 
     public IReadOnlyCollection<SectionImage> Images => images;
+
+    /// <summary>API-021: datos ya limpios. La visibilidad la decide el endpoint según RN-11.</summary>
+    public void Editar(string? title, string? description, SectionLayout layout, bool isVisible)
+    {
+        Title = title;
+        Description = description;
+        Layout = layout;
+        IsVisible = isVisible;
+    }
+
+    public void CambiarOrden(int sortOrder) => SortOrder = sortOrder;
 }
 
 /// <summary>Imagen de una sección, con texto alternativo obligatorio y leyenda opcional (RN-08, RN-09).</summary>

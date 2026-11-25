@@ -98,7 +98,10 @@ app.MapSitioHealthChecks();
 app.MapAdminApi()
     .MapContenido()
     .MapConfiguracion()
-    .MapCatalogos();
+    .MapCatalogos()
+    .MapEmpresas()
+    .MapSeccionesYRedes()
+    .MapCategoriasMetodosAuditoria();
 
 await app.RunAsync().ConfigureAwait(false);
 

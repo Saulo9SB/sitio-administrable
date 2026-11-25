@@ -57,6 +57,10 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : D
 
     public DbSet<Empresa> Empresas => Set<Empresa>();
 
+    public DbSet<Sucursal> Sucursales => Set<Sucursal>();
+
+    public DbSet<Almacen> Almacenes => Set<Almacen>();
+
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
 
     public DbSet<MetodoPago> MetodosPago => Set<MetodoPago>();

@@ -109,4 +109,14 @@ public sealed class SocialLink : AuditableEntity
     public int SortOrder { get; private set; }
 
     public bool IsVisible { get; private set; } = true;
+
+    /// <summary>API-027: la red no cambia; para otra red se crea un enlace nuevo.</summary>
+    public void Editar(string url, string? label, bool isVisible)
+    {
+        Url = url;
+        Label = label;
+        IsVisible = isVisible;
+    }
+
+    public void CambiarOrden(int sortOrder) => SortOrder = sortOrder;
 }

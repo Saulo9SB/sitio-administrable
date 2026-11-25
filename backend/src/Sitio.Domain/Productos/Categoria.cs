@@ -30,4 +30,29 @@ public sealed class Categoria : AuditableEntity
         ObjetoImpuestoSugerido = objetoImpuestoSugerido;
         TasaIvaSugerida = tasaIvaSugerida;
     }
+
+    /// <summary>API-030: datos ya limpios y validados.</summary>
+    public void Editar(string nombre, string slug, bool mostrarEnMenu, string? claveProdServSugerida,
+        Guid? unidadMedidaSugeridaId, string? objetoImpuestoSugerido, decimal? tasaIvaSugerida)
+    {
+        Nombre = nombre;
+        Slug = slug;
+        MostrarEnMenu = mostrarEnMenu;
+        ClaveProdServSugerida = claveProdServSugerida;
+        UnidadMedidaSugeridaId = unidadMedidaSugeridaId;
+        ObjetoImpuestoSugerido = objetoImpuestoSugerido;
+        TasaIvaSugerida = tasaIvaSugerida;
+    }
+
+    public void CambiarOrden(int orden) => Orden = orden;
+
+    /// <summary>Desactivar la quita también del menú (una categoría inactiva no se enlaza, D-53).</summary>
+    public void CambiarEstado(bool activa)
+    {
+        Activa = activa;
+        if (!activa)
+        {
+            MostrarEnMenu = false;
+        }
+    }
 }

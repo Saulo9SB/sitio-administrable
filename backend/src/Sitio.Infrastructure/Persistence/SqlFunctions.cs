@@ -267,6 +267,77 @@ public static class SqlFunctions
         DROP FUNCTION validar_datos_fiscales_empresa();
         """;
 
+    /// <summary>
+    /// DB-014: al insertar una sucursal se crea su almacén principal A01 en la misma transacción
+    /// (si la sucursal se revierte, el A01 también). El id es uuid v4 (<c>gen_random_uuid</c>,
+    /// nativo desde PostgreSQL 13 y con pgcrypto en el local).
+    /// </summary>
+    public const string CreateAlmacenPrincipal =
+        """
+        CREATE FUNCTION crear_almacen_principal() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            INSERT INTO almacen (id, sucursal_id, codigo, nombre, es_principal, activo, created_at, updated_at, updated_by)
+            VALUES (gen_random_uuid(), NEW.id, 'A01', 'Almacén principal', true, true, now(), now(), NEW.updated_by);
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_sucursal_crear_a01 AFTER INSERT ON sucursal
+            FOR EACH ROW EXECUTE FUNCTION crear_almacen_principal();
+        """;
+
+    public const string DropAlmacenPrincipal =
+        """
+        DROP TRIGGER tg_sucursal_crear_a01 ON sucursal;
+        DROP FUNCTION crear_almacen_principal();
+        """;
+
+    /// <summary>
+    /// DB-015: reglas del almacén. Ninguno se borra ni cambia de sucursal. El A01 no cambia de
+    /// código, no deja de ser principal y no se desactiva mientras su sucursal esté activa;
+    /// renombrarlo sí se permite. Cada error lleva su nombre de restricción.
+    /// </summary>
+    public const string CreateProtegerAlmacen =
+        """
+        CREATE FUNCTION proteger_almacen() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_OP = 'DELETE' THEN
+                RAISE EXCEPTION 'Los almacenes no se eliminan; se desactivan.'
+                    USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_almacen_no_borrar';
+            END IF;
+            IF NEW.sucursal_id <> OLD.sucursal_id THEN
+                RAISE EXCEPTION 'Un almacén no cambia de sucursal.'
+                    USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_almacen_sucursal_fija';
+            END IF;
+            IF OLD.es_principal THEN
+                IF NEW.codigo <> OLD.codigo THEN
+                    RAISE EXCEPTION 'El almacén principal no puede cambiar de código'
+                        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_almacen_principal_codigo';
+                END IF;
+                IF NOT NEW.es_principal THEN
+                    RAISE EXCEPTION 'El almacén principal no puede dejar de serlo'
+                        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_almacen_principal_marca';
+                END IF;
+                IF OLD.activo AND NOT NEW.activo
+                   AND EXISTS (SELECT 1 FROM sucursal WHERE id = NEW.sucursal_id AND activa) THEN
+                    RAISE EXCEPTION 'El almacén principal no se desactiva mientras la sucursal esté activa'
+                        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_almacen_principal_activo';
+                END IF;
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_almacen_proteger BEFORE UPDATE OR DELETE ON almacen
+            FOR EACH ROW EXECUTE FUNCTION proteger_almacen();
+        """;
+
+    public const string DropProtegerAlmacen =
+        """
+        DROP TRIGGER tg_almacen_proteger ON almacen;
+        DROP FUNCTION proteger_almacen();
+        """;
+
     /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>
     public const string CreateAuditLogSoloAgregar =
         """

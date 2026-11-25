@@ -468,6 +468,72 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Empresas.Almacen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("EsPrincipal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_principal");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<Guid>("SucursalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sucursal_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_almacen");
+
+                    b.HasIndex("SucursalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_almacen_principal")
+                        .HasFilter("es_principal");
+
+                    b.HasIndex("SucursalId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_almacen_sucursal_id_codigo");
+
+                    b.ToTable("almacen", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_almacen_codigo", "codigo ~ '^[A-Z0-9]{1,10}$'");
+
+                            t.HasCheckConstraint("ck_almacen_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_almacen_principal_a01", "(codigo = 'A01') = es_principal");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Empresas.Empresa", b =>
                 {
                     b.Property<Guid>("Id")
@@ -648,6 +714,99 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_regimen_capital_descripcion", "descripcion = btrim(descripcion) AND char_length(descripcion) BETWEEN 1 AND 120");
 
                             t.HasCheckConstraint("ck_regimen_capital_orden", "orden >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Empresas.Sucursal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Abreviatura")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("abreviatura");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("CodigoPostal")
+                        .HasColumnType("char(5)")
+                        .HasColumnName("codigo_postal");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Direccion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("direccion");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid?>("EncargadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("encargado_id");
+
+                    b.Property<string>("Horario")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("horario");
+
+                    b.Property<string>("MapaUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("mapa_url");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("telefono");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sucursal");
+
+                    b.HasIndex("EmpresaId", "Abreviatura")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sucursal_empresa_id_abreviatura");
+
+                    b.ToTable("sucursal", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sucursal_abreviatura", "abreviatura ~ '^[A-Z0-9]{1,10}$'");
+
+                            t.HasCheckConstraint("ck_sucursal_codigo_postal", "codigo_postal IS NULL OR codigo_postal ~ '^[0-9]{5}$'");
+
+                            t.HasCheckConstraint("ck_sucursal_direccion", "direccion IS NULL OR (btrim(direccion) <> '' AND char_length(direccion) <= 200)");
+
+                            t.HasCheckConstraint("ck_sucursal_horario", "horario IS NULL OR (btrim(horario) <> '' AND char_length(horario) <= 200)");
+
+                            t.HasCheckConstraint("ck_sucursal_mapa_url", "mapa_url IS NULL OR (mapa_url LIKE 'https://_%' AND char_length(mapa_url) <= 500)");
+
+                            t.HasCheckConstraint("ck_sucursal_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_sucursal_telefono", "telefono IS NULL OR telefono ~ '^[0-9]{10}$'");
                         });
                 });
 
@@ -1616,6 +1775,16 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_section_image_section_section_id");
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Empresas.Almacen", b =>
+                {
+                    b.HasOne("Sitio.Domain.Empresas.Sucursal", null)
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_almacen_sucursales_sucursal_id");
+                });
+
             modelBuilder.Entity("Sitio.Domain.Empresas.Empresa", b =>
                 {
                     b.HasOne("Sitio.Domain.Empresas.RegimenCapital", null)
@@ -1637,6 +1806,16 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_empresa_sat_uso_cfdi_uso_cfdi");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Empresas.Sucursal", b =>
+                {
+                    b.HasOne("Sitio.Domain.Empresas.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sucursal_empresa_empresa_id");
                 });
 
             modelBuilder.Entity("Sitio.Domain.Productos.Categoria", b =>

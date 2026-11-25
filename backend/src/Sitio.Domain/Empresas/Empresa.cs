@@ -63,4 +63,21 @@ public sealed class Empresa : AuditableEntity
     public string? LogoAlt { get; private set; }
 
     public bool Activa { get; private set; } = true;
+
+    /// <summary>API-009: datos ya normalizados y validados. Persona física → sin régimen capital.</summary>
+    public void Editar(string abreviatura, string razonSocial, string? nombreComercial, TipoPersona tipoPersona, string rfc,
+        string regimenFiscal, Guid? regimenCapitalId, string usoCfdi, string codigoPostalFiscal)
+    {
+        Abreviatura = abreviatura;
+        RazonSocial = razonSocial;
+        NombreComercial = nombreComercial;
+        TipoPersona = tipoPersona;
+        Rfc = rfc;
+        RegimenFiscal = regimenFiscal;
+        RegimenCapitalId = tipoPersona == TipoPersona.Moral ? regimenCapitalId : null;
+        UsoCfdi = usoCfdi;
+        CodigoPostalFiscal = codigoPostalFiscal;
+    }
+
+    public void CambiarEstado(bool activa) => Activa = activa;
 }

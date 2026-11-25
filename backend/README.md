@@ -214,6 +214,20 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
 - **Aviso de privacidad.** No va el texto, solo `hasPrivacyNotice`.
 - **Caché.** Borrar una sección no mueve `updatedAt`, pero el sitio vuelve a leer la vista al vencer su caché de 5 minutos.
 
+### Sucursales y almacenes (DB-013, DB-014, DB-015)
+
+| Tabla | Contenido | Reglas en la BD |
+|---|---|---|
+| `sucursal` | Empresa, abreviatura, nombre, dirección, teléfono, horario, mapa (https), código postal, encargado (la FK llega con DB-016), activa | Abreviatura única por empresa; nombre único por empresa, normalizado |
+| `almacen` | Sucursal, código, nombre, principal, activo | Código único por sucursal; un solo principal por sucursal y siempre es el `A01` (`ck_almacen_principal_a01`) |
+
+- **A01 automático (DB-014).** El trigger `tg_sucursal_crear_a01` crea el `A01 — Almacén principal` en la misma transacción que la sucursal, sea por EF o por SQL. Si la sucursal se revierte, el A01 también.
+- **Protección (DB-015).** El trigger `tg_almacen_proteger` hace cumplir estas reglas:
+  - ningún almacén se borra (`ck_almacen_no_borrar`) ni cambia de sucursal;
+  - el A01 no cambia de código (*"El almacén principal no puede cambiar de código"*) ni deja de ser principal;
+  - el A01 no se desactiva mientras su sucursal esté activa;
+  - renombrarlo sí se permite.
+
 ## Logs (INF-014)
 
 Serilog escribe **una línea JSON por evento** en la consola, en formato compacto:
@@ -264,7 +278,7 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
-## Endpoints de administración (API-002, API-011, API-019, API-026, API-029, API-047, API-068, API-070)
+## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-047, API-048, API-067, API-068, API-070)
 
 Todos van bajo `/api/admin`.
 
@@ -277,6 +291,13 @@ Todos van bajo `/api/admin`.
 | `/marcas` | GET (`?activa=`), GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | El slug se genera del nombre si no llega. Nombre repetido → 409 `marca_duplicada` |
 | `/catalogos/regimen-capital` | GET, POST, PUT `/{id}`, PATCH `/{id}/estado` | Abreviatura repetida, sin importar mayúsculas → 409 `regimen_capital_duplicado` |
 | `/unidades-medida` | GET, POST, PUT `/{id}`, PATCH `/{id}/estatus` | Reglas de decimales. Desactivar una unidad que usan productos publicados → 409 `unidad_en_uso` |
+| `/empresas` | GET, GET `/{id}`, POST, PUT `/{id}` | RFC, abreviatura y razón social en mayúsculas. El endpoint revisa contra los catálogos SAT antes de guardar (400 en `regimenFiscal` o `usoCfdi`). Persona física → sin régimen capital. RFC repetido → 409 `rfc_duplicado` |
+| `/empresas/{id}/sucursales`, `/sucursales/{id}` | GET, POST (en empresa activa; si no, 409 `empresa_inactiva`), PUT, GET `/{id}/almacenes` | La respuesta incluye los almacenes, con el A01. El encargado se podrá asignar cuando existan usuarios (DB-016) |
+| `/sections` | GET (con número de imágenes y miniatura), GET `/{id}`, POST, PUT `/{id}` | Se crea al final, hasta 50. Si se pide visible sin imágenes, se guarda oculta con el aviso `seccion_oculta_sin_imagenes` (RN-11) |
+| `/footer/social-links` | GET, POST, PUT `/{id}`, DELETE `/{id}`, PUT `/order` | Hasta 10; red repetida → 409 `red_duplicada`. Si la URL es de otra red, se guarda con el aviso `dominio_no_coincide` (RN-21). Al borrar se recompacta el orden |
+| `/categories` | GET, GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | Slug generado del nombre. Con productos publicados no se desactiva (409 `categoria_con_productos`); al desactivarla sale del menú |
+| `/payment-methods/{clave}` | PUT | Activar o desactivar y ajustar el vencimiento. Siempre queda al menos uno activo (409 `ultimo_metodo_activo`); SPEI exige sus datos (409 `spei_sin_datos`) |
+| `/audit` | GET `?entidad=&id=&desde=&pagina=&tamano=` | Bitácora paginada, más reciente primero. Tamaño máximo 200 |
 
 **Cómo está organizado.**
 

@@ -20,6 +20,13 @@ public static class DbConstraintErrors
         ["ix_unidad_medida_clave"] = ("unidad_duplicada", "Ya existe una unidad con esa clave."),
         ["ix_unidad_medida_nombre"] = ("unidad_duplicada", "Ya existe una unidad con ese nombre."),
         ["fk_unidad_medida_sat_clave_unidad_clave_unidad_sat"] = ("clave_sat_inexistente", "La clave de unidad SAT no existe."),
+        ["ix_empresa_rfc"] = ("rfc_duplicado", "Ya existe una empresa con ese RFC."),
+        ["ix_empresa_abreviatura"] = ("empresa_duplicada", "Ya existe una empresa con esa abreviatura."),
+        ["ix_sucursal_empresa_id_abreviatura"] = ("sucursal_duplicada", "Ya existe una sucursal con esa abreviatura en la empresa."),
+        ["ux_sucursal_empresa_nombre"] = ("sucursal_duplicada", "Ya existe una sucursal con ese nombre en la empresa."),
+        ["ux_social_link_network"] = ("red_duplicada", "Esa red social ya está en el footer; solo \"otra\" se puede repetir."),
+        ["ux_categoria_nombre_activa"] = ("categoria_duplicada", "Ya existe una categoría activa con ese nombre."),
+        ["ix_categoria_slug"] = ("categoria_slug_duplicado", "Ya existe una categoría con ese slug."),
         ["ck_producto_publicado_categoria"] = ("producto_sin_categoria_activa", "Un producto publicado necesita una categoría principal activa."),
         ["ck_producto_publicable"] = ("producto_incompleto", "Un producto publicado no puede quedarse sin un dato obligatorio."),
     };
