@@ -33,6 +33,44 @@ src/
 
 Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`).
 
+## Layout y permisos (ADM-001)
+
+- `components/layout/AppLayout.vue`:
+  - **escritorio (992 px o más):** menú lateral fijo;
+  - **pantallas menores:** barra con botón ☰ que abre el menú en un panel (PrimeVue `Drawer`);
+  - incluye el enlace "Saltar al contenido" para navegar con teclado.
+- `navigation/menu.ts`: secciones y opciones del menú. Cada opción declara el permiso que necesita. `menuVisible()` oculta las opciones no permitidas y las secciones que quedan vacías.
+- `router/index.ts`:
+  - cada ruta lleva su permiso en `meta.permiso`;
+  - el guard redirige a `/403?desde=<ruta>` si el usuario no lo tiene;
+  - una ruta inexistente muestra la página 404.
+- `auth/permissions.ts`:
+  - permisos con la convención `<módulo>.<acción>`, igual que el backend (`pedidos.ver`, `usuarios.ver`…);
+  - **la lista es provisional** hasta SEC-007 y API-007.
+  - **La interfaz solo oculta opciones:** quien autoriza es el backend (403).
+- `stores/session.ts` guarda los permisos del usuario. Hasta que exista el login (SEC-001 y SEC-002):
+  - en `npm run dev` se usan los de `VITE_DEV_PERMISSIONS` (`*` = todos, o una lista separada por comas);
+  - sin esa variable, se asumen todos;
+  - en el build de producción la lista empieza vacía.
+
+  ```bash
+  # probar como vendedor
+  VITE_DEV_PERMISSIONS=pedidos.ver,productos.ver,clientes.ver npm run dev
+  ```
+
+### Pruebas de interfaz (Playwright)
+
+```bash
+npm run test:e2e
+```
+
+- Levanta Vite en el puerto 5174 con permisos de prueba.
+- Prueba a 360 px y a 1280 px: sin scroll horizontal, el menú respeta los permisos, el 403 funciona al entrar por URL, el menú móvil abre y cierra, y el menú se recorre con teclado.
+- **Navegador:**
+  - en Windows usa el **Edge instalado** (no descarga nada);
+  - en CI usa Chromium (`npx playwright install chromium`);
+  - se puede cambiar con `PW_CHANNEL`.
+
 ## Pruebas
 
 - Vitest + `@vue/test-utils` con entorno `jsdom`.
@@ -48,7 +86,7 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 
 Workflow: [`.github/workflows/admin-web.yml`](../.github/workflows/admin-web.yml) (INF-009). Corre en cada PR que toca `admin-web/` o el propio workflow, en push a `main` y manualmente.
 
-Pasos (Node 24, `npm ci`): `lint` → `format:check` → `typecheck` → `test` → `build-only`. Si uno falla, el check **`admin-web`** queda en rojo.
+Pasos (Node 24, `npm ci`): `lint` → `format:check` → `typecheck` → `test` → `build-only` → Playwright (`test:e2e`, Chromium). Si uno falla, el check **`admin-web`** queda en rojo.
 
 **Bloqueo del merge:** en GitHub, *Settings → Branches → main* → "Require status checks to pass" con el check `admin-web`. Requiere el repositorio en GitHub (INF-001).
 
