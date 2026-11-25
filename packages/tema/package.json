@@ -1,0 +1,18 @@
+{
+  "name": "@sitio/tema",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Genera el tema (escala OKLCH y tokens con contraste AA) a partir de los colores del negocio. Compartido por admin-web y public-web.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node scripts/vitest.mjs run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

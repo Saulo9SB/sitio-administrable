@@ -16,8 +16,9 @@ sitio-administrable/
 ├── backend/          ← API de administración (ASP.NET Core 10) y pruebas
 ├── admin-web/        ← Admin (Vue 3 + TS + PrimeVue)
 ├── public-web/       ← Sitio público (Nuxt SSR, Cloudflare Pages)
+├── packages/tema/    ← @sitio/tema: genera los colores del negocio con contraste AA (lo usan admin y sitio)
 ├── db/               ← setup-local.sql y extensions.sql (PostgreSQL local y CI)
-├── .github/workflows/ ← CI: backend.yml, admin-web.yml, public-web.yml, secrets.yml (gitleaks)
+├── .github/workflows/ ← CI: backend.yml, admin-web.yml, public-web.yml, tema.yml, secrets.yml (gitleaks)
 ├── docs/             ← Documentación técnica, ADR e inventario de secretos (docs/secretos)
 ├── task/             ← Plan de tareas atómicas (empieza por task/README.md)
 ├── 01…07-*.md        ← Requerimientos y decisiones

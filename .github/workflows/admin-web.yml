@@ -5,11 +5,13 @@ on:
   pull_request:
     paths:
       - 'admin-web/**'
+      - 'packages/tema/**'
       - '.github/workflows/admin-web.yml'
   push:
     branches: [main]
     paths:
       - 'admin-web/**'
+      - 'packages/tema/**'
       - '.github/workflows/admin-web.yml'
   workflow_dispatch:
 

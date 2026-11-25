@@ -1,0 +1,51 @@
+# CI del paquete compartido @sitio/tema (INF-019/INF-020): tipos y pruebas, incluidas
+# las de contraste con 1,000 colores aleatorios. admin-web y public-web lo consumen con
+# `file:../packages/tema`, así que sus workflows también corren cuando cambia.
+name: tema
+
+on:
+  pull_request:
+    paths:
+      - 'packages/tema/**'
+      - '.github/workflows/tema.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/tema/**'
+      - '.github/workflows/tema.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: tema
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: packages/tema
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/tema/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm test
