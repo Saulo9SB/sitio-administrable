@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Sitio.Domain.Content;
+using Sitio.Domain.Productos;
 using Sitio.Domain.Sat;
+using Sitio.Domain.Tema;
 
 namespace Sitio.Infrastructure.Persistence;
 
@@ -14,6 +17,22 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : D
     public DbSet<UsoCfdi> UsosCfdi => Set<UsoCfdi>();
 
     public DbSet<RegimenFiscalUsoCfdi> RegimenesFiscalesUsosCfdi => Set<RegimenFiscalUsoCfdi>();
+
+    public DbSet<SiteSettings> SiteSettings => Set<SiteSettings>();
+
+    public DbSet<Section> Sections => Set<Section>();
+
+    public DbSet<SectionImage> SectionImages => Set<SectionImage>();
+
+    public DbSet<FooterSettings> FooterSettings => Set<FooterSettings>();
+
+    public DbSet<SocialLink> SocialLinks => Set<SocialLink>();
+
+    public DbSet<PaletaTema> PaletasTema => Set<PaletaTema>();
+
+    public DbSet<TemaConfiguracion> TemaConfiguracion => Set<TemaConfiguracion>();
+
+    public DbSet<Marca> Marcas => Set<Marca>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,0 +1,69 @@
+using Sitio.Domain.Common;
+
+namespace Sitio.Domain.Tema;
+
+/// <summary>
+/// Paleta del catálogo de temas (DB-047, D-52): solo dos colores, marca y acento. La escala
+/// completa y las variantes con contraste AA las calcula el paquete <c>@sitio/tema</c>.
+/// Las predefinidas (Base, Ferretería, Florería, Dulcería) no se pueden borrar.
+/// </summary>
+public sealed class PaletaTema : AuditableEntity
+{
+    public const int ClaveMaxLength = 40;
+    public const int NombreMaxLength = 60;
+
+    /// <summary>Color en <c>#rrggbb</c>, minúsculas.</summary>
+    public const int ColorLength = 7;
+
+    public PaletaTema(string clave, string nombre, string colorMarca, string colorAcento, int orden)
+    {
+        Clave = clave;
+        Nombre = nombre;
+        ColorMarca = colorMarca;
+        ColorAcento = colorAcento;
+        Orden = orden;
+    }
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    /// <summary>Identificador estable para código y semillas: <c>base</c>, <c>floreria</c>…</summary>
+    public string Clave { get; private set; }
+
+    public string Nombre { get; private set; }
+
+    public string ColorMarca { get; private set; }
+
+    public string ColorAcento { get; private set; }
+
+    public bool EsPredefinida { get; private set; }
+
+    public int Orden { get; private set; }
+}
+
+/// <summary>
+/// Identidad visual elegida por el negocio (DB-047): registro único (id = 1) que apunta a una
+/// paleta y puede sobrescribir cualquiera de sus dos colores. También guarda el logo del negocio.
+/// </summary>
+public sealed class TemaConfiguracion : AuditableEntity
+{
+    public const short SingletonId = 1;
+
+    public TemaConfiguracion(Guid paletaId)
+    {
+        PaletaId = paletaId;
+    }
+
+    public short Id { get; private set; } = SingletonId;
+
+    public Guid PaletaId { get; private set; }
+
+    /// <summary>Color de marca personalizado; si es NULL se usa el de la paleta.</summary>
+    public string? ColorMarca { get; private set; }
+
+    /// <summary>Color de acento personalizado; si es NULL se usa el de la paleta.</summary>
+    public string? ColorAcento { get; private set; }
+
+    public string? LogoClave { get; private set; }
+
+    public string? LogoAlt { get; private set; }
+}

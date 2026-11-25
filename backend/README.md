@@ -55,11 +55,11 @@ dotnet ef migrations script --idempotent --project src/Sitio.Infrastructure --st
 ```
 
 Reglas:
-- Una migración por PR.
+- Una migración por tarea. Mientras todo corra en localhost (sin ambientes desplegados), un PR puede llevar varias; desde el primer despliegue, una por PR.
 - Nunca editar una migración ya aplicada en un ambiente compartido.
 - No desplegar una migración junto con el código que depende de ella (ver CONTRIBUTING).
 
-En cada corrida, `MigrationTests` aplica todas las migraciones en un esquema vacío.
+En cada corrida, `MigrationTests` aplica todas las migraciones en un esquema vacío, las revierte todas (prueba cada `Down`) y las vuelve a aplicar.
 
 ### Auditoría (DB-002)
 
@@ -96,6 +96,37 @@ Toda entidad que herede de `AuditableEntity` (Domain/Common) tiene:
   Ejecutarla de nuevo no duplica filas.
 - **Cuando el SAT publique cambios:** se editan las listas de `CatalogosSatSeed` y se crea una migración nueva que vuelva a llamar a `UpsertSql()`.
 - **Consulta típica** (usos permitidos para un régimen): `RegimenesFiscalesUsosCfdi.Where(x => x.RegimenFiscalClave == "612")`.
+
+### Contenido, tema y marcas (DB-004, DB-005, DB-006, DB-047, DB-049)
+
+| Tabla | Contenido | Filas |
+|---|---|---|
+| `site_settings` | Home: título (3–120), objetivo (10–1000), hero y su alt (5–150) | Una sola (id = 1) |
+| `section` | Título (≤ 120) y texto (≤ 2000) opcionales, `layout` (`grid` \| `carousel` \| `alternating`, por defecto `grid`), orden, visible (nace oculta) | 0 a N |
+| `section_image` | Clave de la imagen, alt (5–150), leyenda (≤ 300), orden, ancho y alto | 0 a N por sección; se borran con su sección |
+| `footer_settings` | Logo y alt, frase, teléfono (10 dígitos), correo, dirección, Google Maps (https), WhatsApp (11–15 dígitos) y mensaje, horario, copyright, aviso de privacidad. Todo opcional | Una sola (id = 1) |
+| `social_link` | Red (`facebook`, `instagram`, `tiktok`, `youtube`, `linkedin`, `x`, `otra`), etiqueta (solo `otra`), URL https, orden, visible | Una por red, salvo `otra` |
+| `paleta_tema` | Clave, nombre, `color_marca` y `color_acento` (`#rrggbb`), predefinida, orden | Base, Ferretería, Florería y Dulcería + las del negocio |
+| `tema_configuracion` | Paleta elegida, colores personalizados opcionales, logo del negocio y su alt | Una sola (id = 1), apunta a Base |
+| `marca` | Nombre, slug, activa, orden, logo y alt opcionales | Catálogo |
+
+Convenciones que siguen todas (y las tablas que vengan):
+
+- **Las reglas viven también en la BD.** Longitudes, formatos y valores permitidos son restricciones `CHECK` con nombre (`ck_<tabla>_<regla>`), así ningún camino puede guardar un dato inválido. Las expresiones comunes están en `Persistence/SqlChecks.cs`.
+- **Lo vacío se guarda como `NULL`.** Un texto opcional no puede ser `''` ni solo espacios; los obligatorios no pueden tener espacios en los extremos. La API recorta y convierte antes de guardar.
+- **Imagen y texto alternativo van juntos:** hay los dos o ninguno.
+- **Registro único** (`site_settings`, `footer_settings`, `tema_configuracion`): la migración crea la fila, un `CHECK (id = 1)` impide una segunda y un trigger impide borrarla (error `23001`). La API solo las edita.
+- **Órdenes únicos diferibles** (`section`, `section_image` por sección, `social_link`): la unicidad se revisa al confirmar la transacción, así un reordenamiento puede intercambiar posiciones fila por fila. EF Core no modela restricciones diferibles; se crean con SQL en la migración.
+- **Enums como texto en minúsculas** (`LowercaseEnumConverter`): la BD guarda `grid` o `instagram`, que es lo que valida el `CHECK` y lo que lee el sitio público.
+- **Booleanos sin valor por defecto en la BD** cuando el valor inicial es `true` (`social_link.is_visible`, `marca.activa`): con un default, EF Core no distinguiría `false` de "sin asignar".
+- **Ids `uuid` v7** generados en .NET (`Guid.CreateVersion7()`), ordenables por fecha de alta.
+- **Funciones y triggers** hechos con SQL directo están en `Persistence/SqlFunctions.cs`, cada uno con su `Drop…` para el `Down`.
+
+**Paletas del tema (DB-047).** La BD guarda solo los dos colores; la escala y las variantes con contraste AA las calcula `@sitio/tema` (INF-019/020). `TemaSeed` tiene las mismas paletas que `packages/tema/src/paletas.ts`, y `TemaTests` falla si las dos listas se separan. Las predefinidas tienen el mismo id en todos los ambientes (`md5('paleta_tema:' || clave)`) y un trigger impide borrarlas. Una paleta propia se puede borrar si no está en uso. Volver a correr la semilla actualiza las predefinidas sin tocar la paleta elegida ni los colores personalizados.
+
+**Nombres únicos normalizados (DB-049).** La función `normalizar_nombre(text)` pasa a minúsculas, quita acentos y diéresis (`ñ` → `n`) y colapsa espacios. El índice `ux_marca_nombre_activa` la usa para que "Truper" y "truper" no convivan entre marcas activas; una marca desactivada libera su nombre. El slug es único entre **todas** las marcas, para que una URL nunca cambie de dueño. Se hizo con `translate` en vez de la extensión `unaccent` porque es inmutable de verdad (un índice no se corrompe si cambia el diccionario) y no necesita superusuario. La reutilizarán los productos (DB-020).
+
+**Reglas que valida la API, no la BD:** una sección visible necesita al menos una imagen (RN-11), órdenes consecutivos sin huecos (RN-12), máximo 50 secciones, 30 imágenes por sección y 10 redes (RN-14, RN-22), y que la URL corresponda a la red elegida (RN-21).
 
 ## Logs (INF-014)
 

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sitio.Infrastructure;
@@ -31,6 +33,23 @@ public class MigrationTests(PostgreSqlFixture db)
 
         var applied = await context.Database.GetAppliedMigrationsAsync();
         Assert.Contains(applied, m => m.EndsWith("_Inicial", StringComparison.Ordinal));
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+    }
+
+    [Fact]
+    public async Task All_migrations_can_be_reverted_and_applied_again()
+    {
+        await using var provider = new ServiceCollection().AddInfrastructure(db.ConnectionString).BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<SitioDbContext>();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.MigrateAsync();
+
+        // Revertir todo prueba cada Down (funciones, triggers e índices hechos con SQL directo incluidos).
+        await migrator.MigrateAsync(Migration.InitialDatabase);
+        Assert.Empty(await context.Database.GetAppliedMigrationsAsync());
+
+        await context.Database.MigrateAsync();
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
     }
 }

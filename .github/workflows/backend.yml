@@ -8,12 +8,16 @@ on:
     paths:
       - 'backend/**'
       - 'db/**'
+      # La prueba de la semilla de paletas (DB-047) compara con este archivo.
+      - 'packages/tema/src/paletas.ts'
       - '.github/workflows/backend.yml'
   push:
     branches: [main]
     paths:
       - 'backend/**'
       - 'db/**'
+      # La prueba de la semilla de paletas (DB-047) compara con este archivo.
+      - 'packages/tema/src/paletas.ts'
       - '.github/workflows/backend.yml'
   workflow_dispatch:
 
