@@ -8,7 +8,8 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 export default defineConfig({
   plugins: [
     vue(),
-    vueDevTools(),
+    // Las pruebas de navegador (E2E=1) corren sin DevTools: su botón inyectado no es parte de la app.
+    ...(process.env.E2E ? [] : [vueDevTools()]),
   ],
   resolve: {
     alias: {

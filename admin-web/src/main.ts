@@ -1,4 +1,7 @@
 import 'primeicons/primeicons.css'
+// Tokens del sistema de diseño: colores de señal (fijos) y de marca base (generados por @sitio/tema).
+import './assets/tokens-estado.css'
+import './assets/tema-base.css'
 import './assets/main.css'
 
 import { createApp } from 'vue'

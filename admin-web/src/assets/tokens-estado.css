@@ -1,0 +1,40 @@
+/*
+ * Colores de señal del sistema de diseño "Tienda local" (tokens.json): estados de pago,
+ * entrega, producto, etc. Son fijos (no dependen de la marca) para que un estado nunca
+ * se confunda con el color del negocio. Oscuro: clase .app-dark, como PrimeVue.
+ */
+:root {
+  --text-muted: #5a564e;
+  --success: #1f7a3d;
+  --success-soft: #e2f3e7;
+  --success-text: #17602f;
+  --warning: #8a5a00;
+  --warning-soft: #fdf1d6;
+  --warning-text: #704900;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
+  --danger-soft: #fbe4e2;
+  --danger-text: #93201a;
+  --info: #0b6b80;
+  --info-soft: #def1f5;
+  --info-text: #085566;
+  --neutral-soft: #ebe9e4;
+}
+
+.app-dark {
+  --text-muted: #a9a49b;
+  --success: #5cc483;
+  --success-soft: #16301f;
+  --success-text: #7fd6a0;
+  --warning: #e8b44a;
+  --warning-soft: #34290f;
+  --warning-text: #f0c66b;
+  --danger: #f08b83;
+  --on-danger: #2a0c0a;
+  --danger-soft: #3b1a18;
+  --danger-text: #f5a8a2;
+  --info: #6cc7d9;
+  --info-soft: #133038;
+  --info-text: #8ed6e4;
+  --neutral-soft: #2b2f34;
+}

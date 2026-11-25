@@ -32,6 +32,6 @@ export default defineConfig({
     command: 'npx vite --port 5174 --strictPort',
     url: 'http://localhost:5174',
     reuseExistingServer: !process.env.CI,
-    env: { VITE_DEV_PERMISSIONS: 'pedidos.ver,productos.ver' },
+    env: { VITE_DEV_PERMISSIONS: 'pedidos.ver,productos.ver', E2E: '1' },
   },
 })

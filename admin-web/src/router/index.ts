@@ -33,6 +33,17 @@ const rutasDelMenu: RouteRecordRaw[] = MENU.flatMap((s) => s.items)
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomeView, meta: { titulo: 'Inicio' } },
   ...rutasDelMenu,
+  // Catálogo de componentes comunes (ADM-006): solo en desarrollo, no se publica.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/componentes',
+          name: 'componentes',
+          component: () => import('../views/ComponentesView.vue'),
+          meta: { titulo: 'Componentes' },
+        },
+      ]
+    : []),
   {
     path: '/403',
     name: 'forbidden',

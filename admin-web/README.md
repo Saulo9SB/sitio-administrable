@@ -71,6 +71,20 @@ npm run test:e2e
   - en CI usa Chromium (`npx playwright install chromium`);
   - se puede cambiar con `PW_CHANNEL`.
 
+## Componentes comunes (ADM-006)
+
+En `src/components/comunes/`. Hay un catálogo vivo en **`/componentes`**, que **solo existe en desarrollo** y es lo que usan las pruebas e2e.
+
+| Componente | Uso |
+|---|---|
+| `EstadoBadge` | `<EstadoBadge tipo="pago" estado="pagado" />`. Texto, icono y tono salen del diccionario único `estados.ts`, el del sistema de diseño. Pago y entrega van siempre en badges separados. |
+| `ConfirmarAccion` | Confirmación de acciones irreversibles. El mensaje dice la consecuencia; el botón para salir es "Volver". Con `motivo="…"` el motivo es obligatorio (mínimo 5 caracteres) y el error aparece junto al campo. Escape cierra sin confirmar. |
+| `EstadoVacio` | Qué pasa y qué hacer, con acciones en el slot `acciones`. |
+
+Colores: `src/assets/tokens-estado.css` trae los colores de señal del sistema de diseño (fijos, también en `.app-dark`). `src/assets/tema-base.css` es la paleta Base generada por `@sitio/tema`; ADM-040 aplicará la del negocio. Los botones de peligro usan el `danger` del sistema (`#b3261e`, 6.5:1), porque el rojo de Aura (`#ef4444`) no pasa AA. Todos los botones miden al menos 44 px de alto.
+
+Las pruebas de navegador (`E2E=1`) corren sin Vue DevTools: el botón que inyecta no es parte de la app y axe lo reportaba.
+
 ## Pruebas
 
 - Vitest + `@vue/test-utils` con entorno `jsdom`.

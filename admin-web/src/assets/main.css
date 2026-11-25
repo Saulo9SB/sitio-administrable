@@ -39,3 +39,8 @@ h1 {
   font-size: 2.5rem;
   color: var(--p-text-muted-color);
 }
+
+/* Área táctil mínima de 44 px en botones (sistema de diseño: size-touch). */
+.p-button {
+  min-height: 44px;
+}
