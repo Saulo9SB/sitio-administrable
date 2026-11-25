@@ -1,0 +1,61 @@
+# Configuración de gitleaks (INF-011). Usa todas las reglas de fábrica y agrega las
+# de los secretos propios de este proyecto. Inventario completo: docs/secretos/README.md
+title = "sitio-administrable"
+
+[extend]
+useDefault = true
+
+# Contraseña dentro de una cadena de conexión de Npgsql: "Host=...;Password=valor".
+# Los marcadores de documentación y las pruebas (..., x, sin_uso) se ignoran por longitud
+# o por la lista de abajo.
+[[rules]]
+id = "npgsql-connection-string-password"
+description = "Contraseña en una cadena de conexión de PostgreSQL (Npgsql)"
+regex = '''(?i)\bpassword\s*=\s*([^;"'\s<>]{6,})'''
+secretGroup = 1
+keywords = ["password="]
+
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)password\s*=\s*\.\.\.''',
+  '''(?i)password\s*=\s*(sin_uso|no-debe-salir|tu_contrase|<)''',
+  # Contenedor postgres:17 desechable del CI (.github/workflows/backend.yml).
+  '''(?i)password\s*=\s*postgres(;|$|\s|")''',
+  '''(?i)password\s*=\s*\$\{?[A-Z_]+''',
+]
+
+# URI de PostgreSQL con contraseña: postgres://usuario:contraseña@host/base
+[[rules]]
+id = "postgres-uri-password"
+description = "Contraseña en una URI de PostgreSQL"
+regex = '''postgres(?:ql)?://[^:\s/@]+:([^@\s]{6,})@'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''://[^:]+:(\.\.\.|<[^>]+>|\$\{?[A-Z_]+\}?|postgres)@''']
+
+# Access token de Mercado Pago (producción APP_USR-… y pruebas TEST-…).
+[[rules]]
+id = "mercadopago-access-token"
+description = "Access token de Mercado Pago"
+regex = '''\b(?:APP_USR|TEST)-\d{10,20}-\d{6}-[a-f0-9]{32}-\d{6,12}\b'''
+keywords = ["app_usr-", "test-"]
+
+# Llave secreta de Cloudflare Turnstile (las de prueba públicas empiezan con 1x/2x/3x).
+[[rules]]
+id = "cloudflare-turnstile-secret"
+description = "Llave secreta de Cloudflare Turnstile"
+regex = '''(?i)turnstile[\w.-]*secret[\w.-]*\s*[:=]\s*["']?(0x4[A-Za-z0-9_-]{20,})'''
+secretGroup = 1
+keywords = ["turnstile"]
+
+# Archivos que no se escanean: dependencias bloqueadas (solo contienen hashes de integridad).
+[[allowlists]]
+description = "Archivos generados o sin secretos"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)packages\.lock\.json$''',
+]

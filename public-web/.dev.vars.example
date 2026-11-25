@@ -1,0 +1,19 @@
+# Variables locales de public-web para `wrangler pages dev` (INF-011). SIN VALORES REALES.
+# Copia este archivo a `.dev.vars` (ignorado por git). En Cloudflare se configuran como
+# secretos del proyecto de Pages. Detalle: ../docs/secretos/README.md
+#
+# Nuxt lee NUXT_<CLAVE> para runtimeConfig.<clave> (y NUXT_PUBLIC_* para runtimeConfig.public).
+
+# Origen de las imágenes para la CSP (no es secreto). En local: el admin-api que las sirve.
+NUXT_PUBLIC_IMAGES_ORIGIN=
+
+# Conexión con el rol público de solo lectura + funciones de pedido (DB-003: rol_public, PUB-001).
+# NUXT_DATABASE_URL=
+
+# Cloudflare Turnstile (INT-006). En local se usan las llaves de prueba públicas de Cloudflare.
+# NUXT_PUBLIC_TURNSTILE_SITE_KEY=
+# NUXT_TURNSTILE_SECRET_KEY=
+
+# Mercado Pago (INT-001 a INT-004). En local: credenciales de la cuenta de pruebas (TEST-...).
+# NUXT_MERCADOPAGO_ACCESS_TOKEN=
+# NUXT_MERCADOPAGO_WEBHOOK_SECRET=
