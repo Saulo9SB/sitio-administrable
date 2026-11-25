@@ -11,11 +11,21 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'es-MX' },
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+      // Una sola fuente variable autoalojada (sistema de diseño "Tienda local").
+      link: [
+        { rel: 'preload', href: '/fonts/InterVariable-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: '' },
+      ],
     },
   },
 
+  // Tokens del sistema de diseño → colores de marca base (generados por @sitio/tema) → estilos base.
+  css: ['~/assets/css/tokens.css', '~/assets/css/tema-base.css', '~/assets/css/base.css'],
+
   runtimeConfig: {
     public: {
+      // Nombre que se muestra en el encabezado mientras no hay logo. En Cloudflare: NUXT_PUBLIC_NOMBRE_COMERCIAL.
+      nombreComercial: 'Tienda',
       // Origen de las imágenes en R2 (INF-013) para la CSP. En Cloudflare: NUXT_PUBLIC_IMAGES_ORIGIN.
       imagesOrigin: '',
     },

@@ -1,8 +1,10 @@
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
-// Pruebas unitarias de lógica pura (sin entorno Nuxt). Las de componentes con
-// entorno Nuxt se agregarán con @nuxt/test-utils cuando haga falta.
+// Pruebas unitarias sin levantar Nuxt: lógica pura (entorno node) y componentes Vue que no
+// dependen de auto-imports de Nuxt (entorno jsdom, indicado en cada archivo).
 export default defineConfig({
+  plugins: [vue()],
   test: {
     include: ['test/unit/**/*.spec.ts'],
     environment: 'node',

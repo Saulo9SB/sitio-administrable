@@ -1,0 +1,24 @@
+/* Colores de marca de la paleta Base, generados por @sitio/tema. No editar a mano:
+ * se regenera con `npm test -- -u`. Con la BD, /tema.css (PUB-037) los sobrescribe. */
+:root {
+  --primary: #1d4f80;
+  --primary-hover: #043c6b;
+  --on-primary: #ffffff;
+  --primary-soft: #e3f0ff;
+  --accent: #dd620b;
+  --on-accent: #1c1b19;
+  --accent-text: #b34c00;
+  --accent-soft: #ffe9df;
+  --focus-ring: #1d4f80;
+}
+:root[data-theme="dark"] {
+  --primary: #7cafe7;
+  --primary-hover: #92c5ff;
+  --on-primary: #03172c;
+  --primary-soft: #1a2a3c;
+  --accent: #dd620b;
+  --on-accent: #1c1b19;
+  --accent-text: #e56a1b;
+  --accent-soft: #3e1c0a;
+  --focus-ring: #92c5ff;
+}

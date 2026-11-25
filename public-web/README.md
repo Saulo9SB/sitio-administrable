@@ -89,9 +89,36 @@ Están definidos en `security/headers.ts` y se aplican con `routeRules`. Nitro t
 - Verificación: 61 peticiones seguidas a `/api/health` deben devolver 429.
 - Además, cuando el sitio esté publicado, `securityheaders.com` debe calificarlo con A o más.
 
+## Diseño y layout (PUB-003, PUB-021)
+
+Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
+
+**Estilos** (en `nuxt.config.ts → css`, en este orden):
+
+| Archivo | Qué contiene | Cómo se actualiza |
+|---|---|---|
+| `app/assets/css/tokens.css` | Neutros, señales, sombras, espacios, radios, tamaños, tipografía y `@font-face` | Se genera del `tokens.json` del sistema de diseño; no se edita a mano |
+| `app/assets/css/tema-base.css` | Colores de marca de la paleta Base | Generado por `@sitio/tema` (`packages/tema`); `npm test -- -u`. Con la BD, `/tema.css` (PUB-037) lo sobrescribe |
+| `app/assets/css/base.css` | Estilos base, foco visible, "Saltar al contenido", `prefers-reduced-motion` | A mano, solo con tokens |
+
+**Fuente:** Inter variable autoalojada en `public/fonts/` (47 KB, con su licencia OFL) y precargada. **Iconos:** `lucide-vue-next` (versión fija), importados como componentes; sin CDN, compatible con la CSP.
+
+**Layout** (`app/layouts/default.vue` + `app/components/AppEncabezado.vue`):
+- Móvil: ☰ · logo o nombre · carrito, y el buscador a todo el ancho en la segunda fila. Desde 768 px va todo en una fila.
+- El menú ☰ pone el foco en el primer enlace; Escape lo cierra y devuelve el foco al botón.
+- La barra de categorías aparece solo si hay categorías marcadas "Mostrar en el menú" (D-53). La conecta PUB-038; mientras tanto `useMenuCategorias()` queda vacío.
+- El nombre comercial sale de `NUXT_PUBLIC_NOMBRE_COMERCIAL` hasta que exista el logo del negocio (ADM-041).
+- `/productos` y `/carrito` son páginas provisionales, hasta PUB-018 y PUB-022.
+
+**Selector de cantidad** (`app/components/SelectorCantidad.vue`, lógica en `app/utils/cantidad.ts`):
+- Respeta el mínimo, el incremento y los decimales de la unidad (RN-C05). Nunca supera el disponible ni 999.
+- Si el cliente escribe un valor inválido, se corrige al múltiplo válido más cercano y se le dice por qué, en una región `aria-live`. Ejemplo: "Ajustamos a 1 pza: se vende en cantidades enteras".
+- Acepta coma o punto decimal.
+
 ## Pruebas
 
-- Vitest en entorno `node` para lógica pura (`test/unit/**/*.spec.ts`). Para componentes con entorno Nuxt se agregará `@nuxt/test-utils` cuando haga falta.
+- Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.
+- Playwright (`e2e/`) sobre el build real con `wrangler pages dev`: seguridad (SEC-013) y layout (PUB-003), con revisión de accesibilidad de axe (WCAG 2.2 AA) a 360 px y 1280 px.
 - `npm test` usa `scripts/vitest.mjs`: en Windows, si la terminal abre la carpeta como `c:\...` (minúscula, como VS Code), Vitest carga sus módulos dos veces y falla con *"failed to find the current suite"*. El script lo evita (mismo caso que en `admin-web`).
 
 ## Integración continua
