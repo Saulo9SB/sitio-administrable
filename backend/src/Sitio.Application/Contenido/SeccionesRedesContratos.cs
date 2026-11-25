@@ -106,3 +106,6 @@ public sealed class EditarRedSocialValidator : AbstractValidator<EditarRedSocial
         RuleFor(x => Normalizar.Texto(x.Label)).MaximumLength(SocialLink.LabelMaxLength).WithMessage($"Máximo {SocialLink.LabelMaxLength} caracteres.").OverridePropertyName("label");
     }
 }
+
+/// <summary>API-023: ocultar o mostrar una sección.</summary>
+public sealed record CambiarVisibilidad(bool Visible);

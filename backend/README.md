@@ -228,6 +228,23 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
   - el A01 no se desactiva mientras su sucursal esté activa;
   - renombrarlo sí se permite.
 
+### Usuarios, roles y existencias (DB-016, DB-023)
+
+**Usuarios (ASP.NET Identity).** `SitioDbContext` hereda de `IdentityUserContext<Usuario, Guid>`, así que trae usuarios sin las tablas de roles de Identity. Sus tablas son `usuario`, `usuario_claim`, `usuario_login` y `usuario_token`.
+
+- **Un rol por usuario** (`usuario.rol_id`, doc 04 §11.4).
+- **Roles y permisos.** `rol` y `permiso`/`rol_permiso`. Los permisos son una lista fija del código (`Domain/Seguridad/Permisos`), la misma que usa el admin-web.
+- **Semilla.** Crea el **Administrador** (`es_sistema`) y los roles de fábrica: Encargado, Vendedor y Almacenista, con sus permisos (07 §5).
+- **Sucursal (trigger `tg_usuario_sucursal`).** Todo usuario que no sea Administrador tiene sucursal (`ck_usuario_sucursal_obligatoria`), y el Administrador no tiene (`ck_usuario_admin_sin_sucursal`).
+- **Rol de sistema (trigger `tg_rol_sistema`).** El rol de sistema es único, no se borra, no se desactiva y no pierde su marca (`ck_rol_sistema`).
+- **Encargado.** `sucursal.encargado_id` es FK a `usuario`.
+- **Bitácora.** `PasswordHash`, `SecurityStamp` y `ConcurrencyStamp` llevan `[NoAuditar]`: nunca llegan a `audit_log`.
+
+**Existencias (DB-023, D-42).** `existencia` tiene una fila por producto y almacén, con `stock`, `reservado` y `minimo` (`numeric(12,3)`).
+
+- **Reglas en la BD.** Todas las cantidades son ≥ 0, y `reservado` nunca supera a `stock`.
+- **Disponible.** Es `stock − reservado`. Está en la vista `v_existencia` y en `Existencia.Disponible`, porque las columnas generadas piden PostgreSQL 12 y el local es 11.
+
 ## Logs (INF-014)
 
 Serilog escribe **una línea JSON por evento** en la consola, en formato compacto:
@@ -298,6 +315,9 @@ Todos van bajo `/api/admin`.
 | `/categories` | GET, GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | Slug generado del nombre. Con productos publicados no se desactiva (409 `categoria_con_productos`); al desactivarla sale del menú |
 | `/payment-methods/{clave}` | PUT | Activar o desactivar y ajustar el vencimiento. Siempre queda al menos uno activo (409 `ultimo_metodo_activo`); SPEI exige sus datos (409 `spei_sin_datos`) |
 | `/audit` | GET `?entidad=&id=&desde=&pagina=&tamano=` | Bitácora paginada, más reciente primero. Tamaño máximo 200 |
+| `/empresas/{id}/desactivar`, `/empresas/{id}/activar` | POST | Con sucursales activas → 409 `empresa_con_sucursales_activas`, que lista las sucursales en `sucursales` |
+| `/sections/{id}/visibility` | POST `{ visible }` | Mostrar una sección sin imágenes → 409 `seccion_sin_imagenes` |
+| `/imagenes/validar` | POST multipart (`archivo`, `uso` = hero, seccion, producto o logo) | Revisa la firma real (JPG, PNG o WebP), que pese ≤ 5 MB y el ancho mínimo (1600 para hero, 800 para sección y producto, 200 para logo). Responde 400 con `formato_invalido`, `archivo_muy_grande` o `imagen_muy_pequena`. Las dimensiones se leen de la cabecera, sin decodificar la imagen |
 
 **Cómo está organizado.**
 

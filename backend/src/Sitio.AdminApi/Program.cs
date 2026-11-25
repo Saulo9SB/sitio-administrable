@@ -101,7 +101,8 @@ app.MapAdminApi()
     .MapCatalogos()
     .MapEmpresas()
     .MapSeccionesYRedes()
-    .MapCategoriasMetodosAuditoria();
+    .MapCategoriasMetodosAuditoria()
+    .MapImagenes();
 
 await app.RunAsync().ConfigureAwait(false);
 

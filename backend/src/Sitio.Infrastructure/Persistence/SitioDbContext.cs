@@ -1,19 +1,25 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Sitio.Domain.Auditoria;
 using Sitio.Domain.Content;
 using Sitio.Domain.Empresas;
 using Sitio.Domain.Productos;
 using Sitio.Domain.Sat;
+using Sitio.Domain.Seguridad;
 using Sitio.Domain.Tema;
 using Sitio.Domain.Tienda;
+using Sitio.Infrastructure.Identity;
+using Sitio.Infrastructure.Persistence.Configurations;
 
 namespace Sitio.Infrastructure.Persistence;
 
 /// <summary>
 /// Contexto de EF Core de la API de administración. Las entidades se agregan
 /// en las tareas DB-xxx, cada una con su configuración en <c>Persistence/Configurations</c>.
+/// Hereda de <c>IdentityUserContext</c> (DB-016): usuarios de ASP.NET Identity sin sus tablas de
+/// roles, porque cada usuario tiene un solo rol con permisos (doc 04 §11.4).
 /// </summary>
-public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : DbContext(options)
+public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : IdentityUserContext<Usuario, Guid>(options)
 {
     public DbSet<RegimenFiscal> RegimenesFiscales => Set<RegimenFiscal>();
 
@@ -67,9 +73,19 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : D
 
     public DbSet<AuditLog> AuditLog => Set<AuditLog>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    public DbSet<Existencia> Existencias => Set<Existencia>();
+
+    public DbSet<Rol> Roles => Set<Rol>();
+
+    public DbSet<Permiso> Permisos => Set<Permiso>();
+
+    public DbSet<RolPermiso> RolPermisos => Set<RolPermiso>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(modelBuilder);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SitioDbContext).Assembly);
+        ArgumentNullException.ThrowIfNull(builder);
+        base.OnModelCreating(builder);
+        IdentityTablas.Renombrar(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(SitioDbContext).Assembly);
     }
 }

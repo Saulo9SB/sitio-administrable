@@ -59,6 +59,42 @@ public static class EmpresasEndpoints
             return TypedResults.Ok(Respuesta(empresa));
         }).WithValidation<GuardarEmpresa>();
 
+        // API-010: una empresa con sucursales activas no se desactiva; el 409 las lista.
+        empresas.MapPost("/{id:guid}/desactivar", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Empresas.SingleOrDefaultAsync(e => e.Id == id, ct) is not { } empresa)
+            {
+                return ApiResults.NoEncontrado("La empresa no existe.");
+            }
+
+            var activas = await db.Sucursales.AsNoTracking().Where(s => s.EmpresaId == id && s.Activa)
+                .OrderBy(s => s.Nombre).Select(s => new { s.Id, s.Abreviatura, s.Nombre }).ToListAsync(ct);
+            if (activas.Count > 0)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "La operación no se puede completar.",
+                    detail: "Desactiva primero sus sucursales activas.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "empresa_con_sucursales_activas", ["sucursales"] = activas });
+            }
+
+            empresa.CambiarEstado(false);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(Respuesta(empresa));
+        });
+
+        empresas.MapPost("/{id:guid}/activar", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Empresas.SingleOrDefaultAsync(e => e.Id == id, ct) is not { } empresa)
+            {
+                return ApiResults.NoEncontrado("La empresa no existe.");
+            }
+
+            empresa.CambiarEstado(true);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(Respuesta(empresa));
+        });
+
         empresas.MapGet("/{id:guid}/sucursales", async (Guid id, bool? activa, SitioDbContext db, CancellationToken ct) =>
         {
             var lista = await db.Sucursales.AsNoTracking()

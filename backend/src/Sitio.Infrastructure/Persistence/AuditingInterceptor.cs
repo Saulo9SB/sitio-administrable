@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Sitio.Application.Common;
 using Sitio.Domain.Common;
+using Sitio.Infrastructure.Identity;
 
 namespace Sitio.Infrastructure.Persistence;
 
@@ -48,6 +49,25 @@ public sealed class AuditingInterceptor(ICurrentUser currentUser, TimeProvider c
                     entry.Entity.MarkUpdated(now, user);
                     entry.Property(e => e.CreatedAt).IsModified = false;
                     break;
+            }
+        }
+
+        // Usuario hereda de IdentityUser (no de AuditableEntity), pero lleva las mismas columnas.
+        foreach (var entry in context.ChangeTracker.Entries<Usuario>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAt = now;
+            }
+
+            if (entry.State is EntityState.Added or EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = now;
+                entry.Entity.UpdatedBy = user;
+                if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(e => e.CreatedAt).IsModified = false;
+                }
             }
         }
     }

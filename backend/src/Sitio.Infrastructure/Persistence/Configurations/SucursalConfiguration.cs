@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sitio.Domain.Empresas;
+using Sitio.Infrastructure.Identity;
 
 namespace Sitio.Infrastructure.Persistence.Configurations;
 
@@ -38,6 +39,9 @@ internal sealed class SucursalConfiguration : IEntityTypeConfiguration<Sucursal>
 
         builder.HasIndex(s => new { s.EmpresaId, s.Abreviatura }).IsUnique();
         builder.HasOne<Empresa>().WithMany().HasForeignKey(s => s.EmpresaId).OnDelete(DeleteBehavior.Restrict);
+        // DB-016: el encargado es un usuario del admin (D-24).
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(s => s.EncargadoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_sucursal_usuario_encargado_id");
         builder.ConfigureAuditColumns();
     }
 }

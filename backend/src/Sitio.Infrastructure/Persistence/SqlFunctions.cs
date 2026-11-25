@@ -338,6 +338,63 @@ public static class SqlFunctions
         DROP FUNCTION proteger_almacen();
         """;
 
+    /// <summary>
+    /// DB-016: (1) todo usuario que no sea Administrador tiene sucursal, y el Administrador no tiene
+    /// (RN-E13); (2) el rol de sistema no se borra ni pierde su marca, y ningún otro la obtiene.
+    /// </summary>
+    public const string CreateReglasSeguridad =
+        """
+        CREATE FUNCTION validar_sucursal_usuario() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        DECLARE
+            v_sistema boolean;
+        BEGIN
+            SELECT es_sistema INTO v_sistema FROM rol WHERE id = NEW.rol_id;
+            IF NOT coalesce(v_sistema, false) AND NEW.sucursal_id IS NULL THEN
+                RAISE EXCEPTION 'Un usuario que no es Administrador necesita sucursal.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_usuario_sucursal_obligatoria';
+            END IF;
+            IF coalesce(v_sistema, false) AND NEW.sucursal_id IS NOT NULL THEN
+                RAISE EXCEPTION 'El Administrador ve todas las sucursales; no lleva sucursal.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_usuario_admin_sin_sucursal';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_usuario_sucursal BEFORE INSERT OR UPDATE OF rol_id, sucursal_id ON usuario
+            FOR EACH ROW EXECUTE FUNCTION validar_sucursal_usuario();
+
+        CREATE FUNCTION proteger_rol_sistema() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_OP = 'DELETE' THEN
+                IF OLD.es_sistema THEN
+                    RAISE EXCEPTION 'El rol Administrador no se puede borrar.'
+                        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_rol_sistema';
+                END IF;
+                RETURN OLD;
+            END IF;
+            IF (TG_OP = 'INSERT' AND NEW.es_sistema AND EXISTS (SELECT 1 FROM rol WHERE es_sistema))
+               OR (TG_OP = 'UPDATE' AND NEW.es_sistema IS DISTINCT FROM OLD.es_sistema)
+               OR (TG_OP = 'UPDATE' AND OLD.es_sistema AND NOT NEW.activo) THEN
+                RAISE EXCEPTION 'El rol Administrador es único, viene de fábrica y no se desactiva.'
+                    USING ERRCODE = 'restrict_violation', CONSTRAINT = 'ck_rol_sistema';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_rol_sistema BEFORE INSERT OR UPDATE OR DELETE ON rol
+            FOR EACH ROW EXECUTE FUNCTION proteger_rol_sistema();
+        """;
+
+    public const string DropReglasSeguridad =
+        """
+        DROP TRIGGER tg_rol_sistema ON rol;
+        DROP FUNCTION proteger_rol_sistema();
+        DROP TRIGGER tg_usuario_sucursal ON usuario;
+        DROP FUNCTION validar_sucursal_usuario();
+        """;
+
     /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>
     public const string CreateAuditLogSoloAgregar =
         """

@@ -77,6 +77,24 @@ public static class SeccionesRedesEndpoints
             await db.SaveChangesAsync(ct);
             return TypedResults.Ok(await RespuestaAsync(db, seccion, avisos, ct));
         }).WithValidation<GuardarSeccion>();
+
+        // API-023: mostrar exige al menos una imagen (RN-11); aquí es un 409, no un aviso.
+        secciones.MapPost("/{id:guid}/visibility", async Task<IResult> (Guid id, CambiarVisibilidad cmd, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Sections.SingleOrDefaultAsync(s => s.Id == id, ct) is not { } seccion)
+            {
+                return ApiResults.NoEncontrado("La sección no existe.");
+            }
+
+            if (cmd.Visible && !await db.SectionImages.AnyAsync(i => i.SectionId == id, ct))
+            {
+                throw new BusinessRuleException("seccion_sin_imagenes", "Agrega al menos una imagen antes de mostrar la sección.");
+            }
+
+            seccion.Editar(seccion.Title, seccion.Description, seccion.Layout, cmd.Visible);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(await RespuestaAsync(db, seccion, [], ct));
+        });
     }
 
     private static bool Visible(bool pedida, int imagenes, List<string> avisos)
