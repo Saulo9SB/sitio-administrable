@@ -55,3 +55,19 @@ jobs:
       # Falla si el código del servidor importa módulos de Node sin soporte en Cloudflare.
       - name: Build (Cloudflare Pages)
         run: npm run build
+
+      # Smoke del build en el runtime de Cloudflare (wrangler pages dev): encabezados,
+      # CSP con nonce sin violaciones e hidratación (SEC-013).
+      - name: Navegador para el smoke
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke (Playwright + wrangler)
+        run: npm run test:e2e
+
+      - name: Publicar evidencia de fallas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-public-web
+          path: public-web/test-results/
+          if-no-files-found: ignore

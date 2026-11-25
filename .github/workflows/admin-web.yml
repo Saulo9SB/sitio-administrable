@@ -56,3 +56,18 @@ jobs:
 
       - name: Build
         run: npm run build-only
+
+      # Pruebas de interfaz en navegador real: 360 px sin scroll horizontal, menú por permisos, 403.
+      - name: Navegador para pruebas de interfaz
+        run: npx playwright install --with-deps chromium
+
+      - name: Pruebas de interfaz (Playwright)
+        run: npm run test:e2e
+
+      - name: Publicar evidencia de fallas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-admin-web
+          path: admin-web/test-results/
+          if-no-files-found: ignore
