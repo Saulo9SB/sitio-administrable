@@ -17,8 +17,8 @@ sitio-administrable/
 ├── admin-web/        ← Admin (Vue 3 + TS + PrimeVue)
 ├── public-web/       ← Sitio público (Nuxt SSR, Cloudflare Pages)
 ├── db/               ← setup-local.sql y extensions.sql (PostgreSQL local y CI)
-├── .github/workflows/ ← CI: backend.yml, admin-web.yml, public-web.yml
-├── docs/             ← Documentación técnica y ADR
+├── .github/workflows/ ← CI: backend.yml, admin-web.yml, public-web.yml, secrets.yml (gitleaks)
+├── docs/             ← Documentación técnica, ADR e inventario de secretos (docs/secretos)
 ├── task/             ← Plan de tareas atómicas (empieza por task/README.md)
 ├── 01…07-*.md        ← Requerimientos y decisiones
 ```
@@ -53,6 +53,8 @@ cd ../public-web && npm install && npm run dev   # http://localhost:3000
 Antes de un PR, en cada frontend: `npm run lint`, `npm run typecheck`, `npm test` y `npm run build`. Detalles en [admin-web](admin-web/README.md), [public-web](public-web/README.md) y [backend](backend/README.md) (incluye el CI).
 
 Cómo trabajar con ramas, commits y PR: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Secretos:** ningún valor real va al repositorio; el check `gitleaks` bloquea el PR que lo intente. Qué secretos existen, dónde vive cada uno y qué hacer si se filtra: [docs/secretos](docs/secretos/README.md).
 
 ## Documentos
 
