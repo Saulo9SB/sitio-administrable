@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Sitio.Domain.Auditoria;
 using Sitio.Domain.Content;
+using Sitio.Domain.Empresas;
 using Sitio.Domain.Productos;
 using Sitio.Domain.Sat;
 using Sitio.Domain.Tema;
+using Sitio.Domain.Tienda;
 
 namespace Sitio.Infrastructure.Persistence;
 
@@ -17,6 +20,10 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : D
     public DbSet<UsoCfdi> UsosCfdi => Set<UsoCfdi>();
 
     public DbSet<RegimenFiscalUsoCfdi> RegimenesFiscalesUsosCfdi => Set<RegimenFiscalUsoCfdi>();
+
+    public DbSet<ClaveProdServ> ClavesProdServ => Set<ClaveProdServ>();
+
+    public DbSet<ClaveUnidad> ClavesUnidad => Set<ClaveUnidad>();
 
     public DbSet<SiteSettings> SiteSettings => Set<SiteSettings>();
 
@@ -33,6 +40,26 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : D
     public DbSet<TemaConfiguracion> TemaConfiguracion => Set<TemaConfiguracion>();
 
     public DbSet<Marca> Marcas => Set<Marca>();
+
+    public DbSet<UnidadMedida> UnidadesMedida => Set<UnidadMedida>();
+
+    public DbSet<Categoria> Categorias => Set<Categoria>();
+
+    public DbSet<Producto> Productos => Set<Producto>();
+
+    public DbSet<ProductoImagen> ProductoImagenes => Set<ProductoImagen>();
+
+    public DbSet<ProductoCategoria> ProductoCategorias => Set<ProductoCategoria>();
+
+    public DbSet<ProductoMarca> ProductoMarcas => Set<ProductoMarca>();
+
+    public DbSet<RegimenCapital> RegimenesCapital => Set<RegimenCapital>();
+
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+
+    public DbSet<MetodoPago> MetodosPago => Set<MetodoPago>();
+
+    public DbSet<AuditLog> AuditLog => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

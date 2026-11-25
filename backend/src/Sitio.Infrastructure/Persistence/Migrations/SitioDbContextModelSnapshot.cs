@@ -22,6 +22,74 @@ namespace Sitio.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Sitio.Domain.Auditoria.AuditLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("accion");
+
+                    b.Property<string>("Antes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("antes");
+
+                    b.Property<string>("Despues")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("despues");
+
+                    b.Property<string>("Entidad")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("entidad");
+
+                    b.Property<string>("EntidadId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("entidad_id");
+
+                    b.Property<DateTime>("OcurridoAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ocurrido_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("usuario");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audit_log");
+
+                    b.HasIndex("Entidad", "EntidadId", "OcurridoAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("ix_audit_log_entidad_entidad_id_ocurrido_at");
+
+                    b.ToTable("audit_log", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_audit_log_accion", "accion IN ('alta', 'cambio', 'desactivacion', 'reactivacion', 'baja')");
+
+                            t.HasCheckConstraint("ck_audit_log_entidad", "entidad ~ '^[a-z][a-z0-9_]*$'");
+
+                            t.HasCheckConstraint("ck_audit_log_entidad_id", "entidad_id = btrim(entidad_id) AND char_length(entidad_id) BETWEEN 1 AND 64");
+
+                            t.HasCheckConstraint("ck_audit_log_estados", "CASE accion WHEN 'alta' THEN antes IS NULL AND despues IS NOT NULL WHEN 'baja' THEN antes IS NOT NULL AND despues IS NULL ELSE antes IS NOT NULL AND despues IS NOT NULL END");
+
+                            t.HasCheckConstraint("ck_audit_log_usuario", "usuario = btrim(usuario) AND char_length(usuario) BETWEEN 1 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Content.FooterSettings", b =>
                 {
                     b.Property<short>("Id")
@@ -400,6 +468,151 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Empresas.RegimenCapital", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Abreviatura")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("abreviatura");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_regimen_capital");
+
+                    b.ToTable("regimen_capital", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_regimen_capital_abreviatura", "abreviatura = btrim(abreviatura) AND char_length(abreviatura) BETWEEN 1 AND 30");
+
+                            t.HasCheckConstraint("ck_regimen_capital_descripcion", "descripcion = btrim(descripcion) AND char_length(descripcion) BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("ck_regimen_capital_orden", "orden >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.Categoria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("ClaveProdServSugerida")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("clave_prod_serv_sugerida");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("MostrarEnMenu")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mostrar_en_menu");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("ObjetoImpuestoSugerido")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("objeto_impuesto_sugerido");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("slug");
+
+                    b.Property<decimal?>("TasaIvaSugerida")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("tasa_iva_sugerida");
+
+                    b.Property<Guid?>("UnidadMedidaSugeridaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unidad_medida_sugerida_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_categoria");
+
+                    b.HasIndex("ClaveProdServSugerida")
+                        .HasDatabaseName("ix_categoria_clave_prod_serv_sugerida");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categoria_slug");
+
+                    b.HasIndex("UnidadMedidaSugeridaId")
+                        .HasDatabaseName("ix_categoria_unidad_medida_sugerida_id");
+
+                    b.ToTable("categoria", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_categoria_iva", "tasa_iva_sugerida IS NULL OR tasa_iva_sugerida IN (0,0.08,0.16)");
+
+                            t.HasCheckConstraint("ck_categoria_menu_activa", "activa OR NOT mostrar_en_menu");
+
+                            t.HasCheckConstraint("ck_categoria_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 80");
+
+                            t.HasCheckConstraint("ck_categoria_objeto", "objeto_impuesto_sugerido IS NULL OR objeto_impuesto_sugerido IN ('01','02','03')");
+
+                            t.HasCheckConstraint("ck_categoria_orden", "orden >= 0");
+
+                            t.HasCheckConstraint("ck_categoria_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) <= 80");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Productos.Marca", b =>
                 {
                     b.Property<Guid>("Id")
@@ -470,6 +683,448 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_marca_orden", "orden >= 0");
 
                             t.HasCheckConstraint("ck_marca_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) <= 80");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.Producto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClaveProdServ")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("clave_prod_serv");
+
+                    b.Property<string>("CodigoBarras")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("codigo_barras");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Descripcion")
+                        .HasColumnType("text")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("DescripcionCorta")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("descripcion_corta");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("ObjetoImpuesto")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("objeto_impuesto");
+
+                    b.Property<decimal?>("Precio")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("precio");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("sku")
+                        .HasDefaultValueSql("'P-' || lpad(nextval('sku_seq')::text, 6, '0')");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("slug");
+
+                    b.Property<decimal?>("TasaIva")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("tasa_iva");
+
+                    b.Property<Guid?>("UnidadMedidaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unidad_medida_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<bool>("VenderEnLinea")
+                        .HasColumnType("boolean")
+                        .HasColumnName("vender_en_linea");
+
+                    b.HasKey("Id")
+                        .HasName("pk_producto");
+
+                    b.HasIndex("ClaveProdServ")
+                        .HasDatabaseName("ix_producto_clave_prod_serv");
+
+                    b.HasIndex("CodigoBarras")
+                        .IsUnique()
+                        .HasDatabaseName("ix_producto_codigo_barras")
+                        .HasFilter("codigo_barras IS NOT NULL");
+
+                    b.HasIndex("Sku")
+                        .IsUnique()
+                        .HasDatabaseName("ix_producto_sku");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_producto_slug");
+
+                    b.HasIndex("UnidadMedidaId")
+                        .HasDatabaseName("ix_producto_unidad_medida_id");
+
+                    b.ToTable("producto", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_producto_barcode", "codigo_barras IS NULL OR codigo_barras ~ '^[0-9]{8,14}$'");
+
+                            t.HasCheckConstraint("ck_producto_clave_reservada", "clave_prod_serv IS DISTINCT FROM '01010101'");
+
+                            t.HasCheckConstraint("ck_producto_descripcion", "descripcion IS NULL OR (btrim(descripcion) <> '' AND char_length(descripcion) <= 5000)");
+
+                            t.HasCheckConstraint("ck_producto_descripcion_corta", "descripcion_corta IS NULL OR (btrim(descripcion_corta) <> '' AND char_length(descripcion_corta) <= 160)");
+
+                            t.HasCheckConstraint("ck_producto_estado", "estado IN ('borrador', 'publicado', 'inactivo')");
+
+                            t.HasCheckConstraint("ck_producto_iva", "tasa_iva IS NULL OR tasa_iva IN (0,0.08,0.16)");
+
+                            t.HasCheckConstraint("ck_producto_iva_objeto", "objeto_impuesto IS DISTINCT FROM '01' OR tasa_iva IS NULL");
+
+                            t.HasCheckConstraint("ck_producto_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("ck_producto_objeto", "objeto_impuesto IS NULL OR objeto_impuesto IN ('01','02','03')");
+
+                            t.HasCheckConstraint("ck_producto_precio", "precio IS NULL OR precio > 0");
+
+                            t.HasCheckConstraint("ck_producto_publicable", "estado <> 'publicado' OR (precio IS NOT NULL AND clave_prod_serv IS NOT NULL AND unidad_medida_id IS NOT NULL AND objeto_impuesto IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_producto_sku", "sku ~ '^P-[0-9]{6}$'");
+
+                            t.HasCheckConstraint("ck_producto_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) <= 120");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoCategoria", b =>
+                {
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("categoria_id");
+
+                    b.Property<bool>("EsPrincipal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_principal");
+
+                    b.HasKey("ProductoId", "CategoriaId")
+                        .HasName("pk_producto_categoria");
+
+                    b.HasIndex("CategoriaId")
+                        .HasDatabaseName("ix_producto_categoria_categoria_id");
+
+                    b.HasIndex("ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_producto_categoria_principal")
+                        .HasFilter("es_principal");
+
+                    b.ToTable("producto_categoria", (string)null);
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoImagen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Alto")
+                        .HasColumnType("integer")
+                        .HasColumnName("alto");
+
+                    b.Property<int>("Ancho")
+                        .HasColumnType("integer")
+                        .HasColumnName("ancho");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("EsPrincipal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_principal");
+
+                    b.Property<string>("ImagenClave")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("imagen_clave");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<string>("TextoAlternativo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("texto_alternativo");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_producto_imagen");
+
+                    b.HasIndex("ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_producto_imagen_principal")
+                        .HasFilter("es_principal");
+
+                    b.ToTable("producto_imagen", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_producto_imagen_dimensiones", "ancho > 0 AND alto > 0");
+
+                            t.HasCheckConstraint("ck_producto_imagen_imagen_clave", "imagen_clave = btrim(imagen_clave) AND char_length(imagen_clave) BETWEEN 1 AND 300");
+
+                            t.HasCheckConstraint("ck_producto_imagen_orden", "orden > 0");
+
+                            t.HasCheckConstraint("ck_producto_imagen_texto_alternativo", "texto_alternativo = btrim(texto_alternativo) AND char_length(texto_alternativo) BETWEEN 5 AND 150");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoMarca", b =>
+                {
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid>("MarcaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marca_id");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.HasKey("ProductoId", "MarcaId")
+                        .HasName("pk_producto_marca");
+
+                    b.HasIndex("MarcaId")
+                        .HasDatabaseName("ix_producto_marca_marca_id");
+
+                    b.ToTable("producto_marca", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_producto_marca_orden", "orden > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.UnidadMedida", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Abreviatura")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("abreviatura");
+
+                    b.Property<bool>("AceptaDecimales")
+                        .HasColumnType("boolean")
+                        .HasColumnName("acepta_decimales");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<decimal>("CantidadMinima")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("cantidad_minima");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("clave");
+
+                    b.Property<string>("ClaveUnidadSat")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("clave_unidad_sat");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("Decimales")
+                        .HasColumnType("smallint")
+                        .HasColumnName("decimales");
+
+                    b.Property<decimal>("Incremento")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("incremento");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("NombrePlural")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("nombre_plural");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unidad_medida");
+
+                    b.HasIndex("Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unidad_medida_clave");
+
+                    b.HasIndex("ClaveUnidadSat")
+                        .HasDatabaseName("ix_unidad_medida_clave_unidad_sat");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unidad_medida_nombre");
+
+                    b.ToTable("unidad_medida", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_unidad_medida_abreviatura", "abreviatura = btrim(abreviatura) AND char_length(abreviatura) BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("ck_unidad_medida_cantidades", "cantidad_minima > 0 AND incremento > 0");
+
+                            t.HasCheckConstraint("ck_unidad_medida_clave", "clave = upper(btrim(clave)) AND char_length(clave) BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("ck_unidad_medida_decimales", "decimales BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("ck_unidad_medida_enteros", "acepta_decimales OR decimales = 0");
+
+                            t.HasCheckConstraint("ck_unidad_medida_incremento_precision", "(NOT acepta_decimales AND cantidad_minima = trunc(cantidad_minima) AND incremento = trunc(incremento)) OR acepta_decimales");
+
+                            t.HasCheckConstraint("ck_unidad_medida_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 50");
+
+                            t.HasCheckConstraint("ck_unidad_medida_plural", "nombre_plural IS NULL OR (nombre_plural = btrim(nombre_plural) AND char_length(nombre_plural) <= 50)");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Sat.ClaveProdServ", b =>
+                {
+                    b.Property<string>("Clave")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("clave");
+
+                    b.Property<bool>("Activa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("activa");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("descripcion");
+
+                    b.HasKey("Clave")
+                        .HasName("pk_sat_clave_prod_serv");
+
+                    b.ToTable("sat_clave_prod_serv", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sat_clave_prod_serv_clave", "clave ~ '^[0-9]{8}$'");
+
+                            t.HasCheckConstraint("ck_sat_clave_prod_serv_descripcion", "btrim(descripcion) <> '' AND char_length(descripcion) <= 1000");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Sat.ClaveUnidad", b =>
+                {
+                    b.Property<string>("Clave")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("clave");
+
+                    b.Property<bool>("Activa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("activa");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Simbolo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("simbolo");
+
+                    b.HasKey("Clave")
+                        .HasName("pk_sat_clave_unidad");
+
+                    b.ToTable("sat_clave_unidad", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sat_clave_unidad_clave", "clave = btrim(clave) AND char_length(clave) BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("ck_sat_clave_unidad_nombre", "btrim(nombre) <> '' AND char_length(nombre) <= 100");
+
+                            t.HasCheckConstraint("ck_sat_clave_unidad_simbolo", "simbolo IS NULL OR (btrim(simbolo) <> '' AND char_length(simbolo) <= 20)");
                         });
                 });
 
@@ -683,6 +1338,144 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Tienda.MetodoPago", b =>
+                {
+                    b.Property<string>("Clave")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("clave");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int?>("VencimientoMinutos")
+                        .HasColumnType("integer")
+                        .HasColumnName("vencimiento_minutos");
+
+                    b.HasKey("Clave")
+                        .HasName("pk_metodo_pago");
+
+                    b.ToTable("metodo_pago", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_metodo_pago_clave", "clave IN ('tarjeta', 'efectivo_mostrador', 'efectivo_domicilio', 'spei')");
+
+                            t.HasCheckConstraint("ck_metodo_pago_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 60");
+
+                            t.HasCheckConstraint("ck_metodo_pago_orden", "orden >= 0");
+
+                            t.HasCheckConstraint("ck_metodo_pago_vencimiento", "CASE WHEN clave = 'efectivo_domicilio' THEN vencimiento_minutos IS NULL ELSE coalesce(vencimiento_minutos BETWEEN 5 AND 10080, false) END");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.StoreSettings", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("LimitePedidosPorIp")
+                        .HasColumnType("integer")
+                        .HasColumnName("limite_pedidos_por_ip");
+
+                    b.Property<string>("MensajeCerrada")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("mensaje_cerrada");
+
+                    b.Property<string>("SpeiBanco")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("spei_banco");
+
+                    b.Property<string>("SpeiClabe")
+                        .HasColumnType("char(18)")
+                        .HasColumnName("spei_clabe");
+
+                    b.Property<string>("SpeiTitular")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("spei_titular");
+
+                    b.Property<bool>("TiendaAbierta")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tienda_abierta");
+
+                    b.Property<decimal>("UmbralPocasExistencias")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("umbral_pocas_existencias");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("WhatsappPedidos")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("whatsapp_pedidos");
+
+                    b.HasKey("Id")
+                        .HasName("pk_store_settings");
+
+                    b.ToTable("store_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_store_settings_cerrada_con_mensaje", "tienda_abierta OR mensaje_cerrada IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_store_settings_limite_ip", "limite_pedidos_por_ip BETWEEN 1 AND 1000");
+
+                            t.HasCheckConstraint("ck_store_settings_mensaje_cerrada", "mensaje_cerrada IS NULL OR (btrim(mensaje_cerrada) <> '' AND char_length(mensaje_cerrada) <= 200)");
+
+                            t.HasCheckConstraint("ck_store_settings_singleton", "id = 1");
+
+                            t.HasCheckConstraint("ck_store_settings_spei_banco", "spei_banco IS NULL OR (btrim(spei_banco) <> '' AND char_length(spei_banco) <= 60)");
+
+                            t.HasCheckConstraint("ck_store_settings_spei_clabe", "spei_clabe IS NULL OR spei_clabe ~ '^[0-9]{18}$'");
+
+                            t.HasCheckConstraint("ck_store_settings_spei_completo", "(spei_banco IS NULL) = (spei_titular IS NULL) AND (spei_titular IS NULL) = (spei_clabe IS NULL)");
+
+                            t.HasCheckConstraint("ck_store_settings_spei_titular", "spei_titular IS NULL OR (btrim(spei_titular) <> '' AND char_length(spei_titular) <= 120)");
+
+                            t.HasCheckConstraint("ck_store_settings_umbral", "umbral_pocas_existencias >= 0");
+
+                            t.HasCheckConstraint("ck_store_settings_whatsapp_pedidos", "whatsapp_pedidos IS NULL OR whatsapp_pedidos ~ '^[1-9][0-9]{10,14}$'");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Content.SectionImage", b =>
                 {
                     b.HasOne("Sitio.Domain.Content.Section", null)
@@ -691,6 +1484,90 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_section_image_section_section_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.Categoria", b =>
+                {
+                    b.HasOne("Sitio.Domain.Sat.ClaveProdServ", null)
+                        .WithMany()
+                        .HasForeignKey("ClaveProdServSugerida")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_categoria_sat_clave_prod_serv_clave_prod_serv_sugerida");
+
+                    b.HasOne("Sitio.Domain.Productos.UnidadMedida", null)
+                        .WithMany()
+                        .HasForeignKey("UnidadMedidaSugeridaId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_categoria_unidades_medida_unidad_medida_sugerida_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.Producto", b =>
+                {
+                    b.HasOne("Sitio.Domain.Sat.ClaveProdServ", null)
+                        .WithMany()
+                        .HasForeignKey("ClaveProdServ")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_producto_sat_clave_prod_serv_clave_prod_serv");
+
+                    b.HasOne("Sitio.Domain.Productos.UnidadMedida", null)
+                        .WithMany()
+                        .HasForeignKey("UnidadMedidaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_producto_unidades_medida_unidad_medida_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoCategoria", b =>
+                {
+                    b.HasOne("Sitio.Domain.Productos.Categoria", null)
+                        .WithMany()
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_producto_categoria_categoria_categoria_id");
+
+                    b.HasOne("Sitio.Domain.Productos.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_producto_categoria_productos_producto_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoImagen", b =>
+                {
+                    b.HasOne("Sitio.Domain.Productos.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_producto_imagen_producto_producto_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.ProductoMarca", b =>
+                {
+                    b.HasOne("Sitio.Domain.Productos.Marca", null)
+                        .WithMany()
+                        .HasForeignKey("MarcaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_producto_marca_marca_marca_id");
+
+                    b.HasOne("Sitio.Domain.Productos.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_producto_marca_producto_producto_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Productos.UnidadMedida", b =>
+                {
+                    b.HasOne("Sitio.Domain.Sat.ClaveUnidad", null)
+                        .WithMany()
+                        .HasForeignKey("ClaveUnidadSat")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_unidad_medida_sat_clave_unidad_clave_unidad_sat");
                 });
 
             modelBuilder.Entity("Sitio.Domain.Sat.RegimenFiscalUsoCfdi", b =>

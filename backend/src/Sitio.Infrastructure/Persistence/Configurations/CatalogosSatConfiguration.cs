@@ -39,3 +39,37 @@ internal sealed class RegimenFiscalUsoCfdiConfiguration : IEntityTypeConfigurati
         // Consulta típica: usos permitidos para un régimen → la PK (regimen, uso) ya la cubre.
     }
 }
+
+internal sealed class ClaveProdServConfiguration : IEntityTypeConfiguration<ClaveProdServ>
+{
+    public void Configure(EntityTypeBuilder<ClaveProdServ> builder)
+    {
+        builder.ToTable("sat_clave_prod_serv", t =>
+        {
+            t.HasCheckConstraint("ck_sat_clave_prod_serv_clave", "clave ~ '^[0-9]{8}$'");
+            t.HasCheckConstraint("ck_sat_clave_prod_serv_descripcion", "btrim(descripcion) <> '' AND char_length(descripcion) <= 1000");
+        });
+        builder.HasKey(x => x.Clave);
+        builder.Property(x => x.Clave).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.Descripcion).HasMaxLength(1000).IsRequired();
+        builder.Property(x => x.Activa).HasDefaultValue(true);
+    }
+}
+
+internal sealed class ClaveUnidadConfiguration : IEntityTypeConfiguration<ClaveUnidad>
+{
+    public void Configure(EntityTypeBuilder<ClaveUnidad> builder)
+    {
+        builder.ToTable("sat_clave_unidad", t =>
+        {
+            t.HasCheckConstraint("ck_sat_clave_unidad_clave", "clave = btrim(clave) AND char_length(clave) BETWEEN 1 AND 3");
+            t.HasCheckConstraint("ck_sat_clave_unidad_nombre", "btrim(nombre) <> '' AND char_length(nombre) <= 100");
+            t.HasCheckConstraint("ck_sat_clave_unidad_simbolo", "simbolo IS NULL OR (btrim(simbolo) <> '' AND char_length(simbolo) <= 20)");
+        });
+        builder.HasKey(x => x.Clave);
+        builder.Property(x => x.Clave).HasMaxLength(3).IsRequired();
+        builder.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Simbolo).HasMaxLength(20);
+        builder.Property(x => x.Activa).HasDefaultValue(true);
+    }
+}

@@ -1,0 +1,64 @@
+using Sitio.Domain.Common;
+
+namespace Sitio.Domain.Productos;
+
+public enum EstadoProducto { Borrador, Publicado, Inactivo }
+
+/// <summary>
+/// Producto del catálogo (DB-020). Se da de alta como borrador con solo el nombre (RN-PR01);
+/// la BD exige el resto de datos al publicar (DB-021). Categorías, marcas e imágenes van en
+/// tablas propias (DB-050, DB-051, DB-022).
+/// </summary>
+public sealed class Producto : AuditableEntity
+{
+    public const int NombreMaxLength = 120;
+    public const int SlugMaxLength = 120;
+    public const int DescripcionCortaMaxLength = 160;
+    public const int DescripcionMaxLength = 5000;
+
+    /// <summary><c>P-</c> + 6 dígitos.</summary>
+    public const int SkuLength = 8;
+
+    /// <summary>La clave SAT "No existe en el catálogo": el SAT la reserva y no se usa en productos.</summary>
+    public const string ClaveProdServReservada = "01010101";
+
+    public Producto(string nombre, string slug)
+    {
+        Nombre = nombre;
+        Slug = slug;
+    }
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    /// <summary>Lo asigna la BD con la secuencia <c>sku_seq</c> al insertar (RN-PR05); no se edita.</summary>
+    public string Sku { get; private set; } = null!;
+
+    public string? CodigoBarras { get; private set; }
+
+    public string Nombre { get; private set; }
+
+    public string Slug { get; private set; }
+
+    public EstadoProducto Estado { get; private set; } = EstadoProducto.Borrador;
+
+    public string? DescripcionCorta { get; private set; }
+
+    public string? Descripcion { get; private set; }
+
+    /// <summary>Precio con IVA incluido, como lo ve el cliente (RN-PR07).</summary>
+    public decimal? Precio { get; private set; }
+
+    public string? ClaveProdServ { get; private set; }
+
+    public Guid? UnidadMedidaId { get; private set; }
+
+    /// <summary>SAT <c>c_ObjetoImp</c>: 01, 02 o 03.</summary>
+    public string? ObjetoImpuesto { get; private set; }
+
+    /// <summary>0.16, 0.08 o 0; <c>null</c> = exento.</summary>
+    public decimal? TasaIva { get; private set; }
+
+    public bool VenderEnLinea { get; private set; }
+
+    public DateTime? PublishedAt { get; private set; }
+}

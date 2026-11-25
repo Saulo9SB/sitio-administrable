@@ -76,4 +76,180 @@ public static class SqlFunctions
         DROP TRIGGER tg_paleta_tema_no_borrar_predefinida ON paleta_tema;
         DROP FUNCTION impedir_borrar_paleta_predefinida();
         """;
+
+    /// <summary>
+    /// Índice único de nombre normalizado (D-55) entre las filas que cumplen <paramref name="where"/>.
+    /// </summary>
+    public static string CreateNombreUnicoNormalizado(string index, string table, string column, string? where = null) =>
+        $"CREATE UNIQUE INDEX {index} ON {table} (normalizar_nombre({column})){(where is null ? "" : " WHERE " + where)};";
+
+    /// <summary>
+    /// DB-022: un producto tiene como máximo <paramref name="max"/> imágenes. Bloquea la fila del
+    /// producto para que dos altas simultáneas no pasen las dos el conteo.
+    /// </summary>
+    public static string CreateLimitarImagenesProducto(int max) =>
+        $$"""
+        CREATE FUNCTION limitar_imagenes_producto() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM 1 FROM producto WHERE id = NEW.producto_id FOR UPDATE;
+            IF (SELECT count(*) FROM producto_imagen WHERE producto_id = NEW.producto_id AND id <> NEW.id) >= {{max}} THEN
+                RAISE EXCEPTION 'Un producto puede tener como máximo {{max}} imágenes.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_producto_imagen_maximo';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_producto_imagen_maximo BEFORE INSERT OR UPDATE OF producto_id ON producto_imagen
+            FOR EACH ROW EXECUTE FUNCTION limitar_imagenes_producto();
+        """;
+
+    public const string DropLimitarImagenesProducto =
+        """
+        DROP TRIGGER tg_producto_imagen_maximo ON producto_imagen;
+        DROP FUNCTION limitar_imagenes_producto();
+        """;
+
+    /// <summary>DB-051: una marca inactiva no se asigna a un producto (las que ya tenía se conservan).</summary>
+    public const string CreateMarcaActivaEnProducto =
+        """
+        CREATE FUNCTION exigir_marca_activa() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM marca WHERE id = NEW.marca_id AND NOT activa) THEN
+                RAISE EXCEPTION 'La marca está inactiva y no se puede asignar a un producto.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_producto_marca_activa';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_producto_marca_activa BEFORE INSERT OR UPDATE OF marca_id ON producto_marca
+            FOR EACH ROW EXECUTE FUNCTION exigir_marca_activa();
+        """;
+
+    public const string DropMarcaActivaEnProducto =
+        """
+        DROP TRIGGER tg_producto_marca_activa ON producto_marca;
+        DROP FUNCTION exigir_marca_activa();
+        """;
+
+    /// <summary>
+    /// DB-050 (ajusta DB-021): si un producto tiene categorías, exactamente una es principal; si está
+    /// publicado, su categoría principal existe y está activa. Son triggers de restricción
+    /// DIFERIDOS: se revisan al confirmar la transacción, así se puede cambiar la principal o
+    /// publicar y asignar categorías en cualquier orden. El error lleva el nombre de restricción
+    /// para que la API responda 409 con un código estable.
+    /// </summary>
+    public const string CreateValidarCategoriasProducto =
+        """
+        CREATE FUNCTION validar_categorias_producto(p_producto_id uuid) RETURNS void
+        LANGUAGE plpgsql AS $$
+        DECLARE
+            v_estado text;
+            v_total int;
+            v_principales int;
+            v_principal_activa boolean;
+        BEGIN
+            SELECT estado INTO v_estado FROM producto WHERE id = p_producto_id;
+            IF NOT FOUND THEN
+                RETURN; -- el producto se borró (y sus categorías en cascada)
+            END IF;
+            SELECT count(*), count(*) FILTER (WHERE pc.es_principal), bool_or(pc.es_principal AND c.activa)
+              INTO v_total, v_principales, v_principal_activa
+              FROM producto_categoria pc JOIN categoria c ON c.id = pc.categoria_id
+             WHERE pc.producto_id = p_producto_id;
+            IF v_total > 0 AND v_principales <> 1 THEN
+                RAISE EXCEPTION 'El producto debe tener exactamente una categoría principal.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_producto_categoria_principal';
+            END IF;
+            IF v_estado = 'publicado' AND NOT coalesce(v_principal_activa, false) THEN
+                RAISE EXCEPTION 'Un producto publicado necesita una categoría principal activa.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_producto_publicado_categoria';
+            END IF;
+        END;
+        $$;
+
+        CREATE FUNCTION tg_validar_categorias_desde_relacion() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_OP IN ('UPDATE', 'DELETE') THEN
+                PERFORM validar_categorias_producto(OLD.producto_id);
+            END IF;
+            IF TG_OP IN ('INSERT', 'UPDATE') THEN
+                PERFORM validar_categorias_producto(NEW.producto_id);
+            END IF;
+            RETURN NULL;
+        END;
+        $$;
+
+        CREATE FUNCTION tg_validar_categorias_desde_producto() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM validar_categorias_producto(NEW.id);
+            RETURN NULL;
+        END;
+        $$;
+
+        CREATE FUNCTION tg_validar_categorias_desde_categoria() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        DECLARE
+            v_producto_id uuid;
+        BEGIN
+            FOR v_producto_id IN SELECT producto_id FROM producto_categoria WHERE categoria_id = NEW.id LOOP
+                PERFORM validar_categorias_producto(v_producto_id);
+            END LOOP;
+            RETURN NULL;
+        END;
+        $$;
+
+        CREATE CONSTRAINT TRIGGER tg_producto_categoria_validar
+            AFTER INSERT OR UPDATE OR DELETE ON producto_categoria
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+            EXECUTE FUNCTION tg_validar_categorias_desde_relacion();
+
+        CREATE CONSTRAINT TRIGGER tg_producto_validar_categorias
+            AFTER INSERT OR UPDATE OF estado ON producto
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+            EXECUTE FUNCTION tg_validar_categorias_desde_producto();
+
+        CREATE CONSTRAINT TRIGGER tg_categoria_validar_productos
+            AFTER UPDATE OF activa ON categoria
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+            WHEN (OLD.activa AND NOT NEW.activa)
+            EXECUTE FUNCTION tg_validar_categorias_desde_categoria();
+        """;
+
+    public const string DropValidarCategoriasProducto =
+        """
+        DROP TRIGGER tg_categoria_validar_productos ON categoria;
+        DROP TRIGGER tg_producto_validar_categorias ON producto;
+        DROP TRIGGER tg_producto_categoria_validar ON producto_categoria;
+        DROP FUNCTION tg_validar_categorias_desde_categoria();
+        DROP FUNCTION tg_validar_categorias_desde_producto();
+        DROP FUNCTION tg_validar_categorias_desde_relacion();
+        DROP FUNCTION validar_categorias_producto(uuid);
+        """;
+
+    /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>
+    public const string CreateAuditLogSoloAgregar =
+        """
+        CREATE FUNCTION impedir_modificar_audit_log() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'La bitácora de auditoría solo admite agregar renglones.'
+                USING ERRCODE = 'restrict_violation';
+        END;
+        $$;
+        CREATE TRIGGER tg_audit_log_solo_agregar BEFORE UPDATE OR DELETE ON audit_log
+            FOR EACH ROW EXECUTE FUNCTION impedir_modificar_audit_log();
+        CREATE TRIGGER tg_audit_log_no_vaciar BEFORE TRUNCATE ON audit_log
+            FOR EACH STATEMENT EXECUTE FUNCTION impedir_modificar_audit_log();
+        """;
+
+    public const string DropAuditLogSoloAgregar =
+        """
+        DROP TRIGGER tg_audit_log_no_vaciar ON audit_log;
+        DROP TRIGGER tg_audit_log_solo_agregar ON audit_log;
+        DROP FUNCTION impedir_modificar_audit_log();
+        """;
 }

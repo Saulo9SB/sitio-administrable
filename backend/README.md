@@ -128,6 +128,67 @@ Convenciones que siguen todas (y las tablas que vengan):
 
 **Reglas que valida la API, no la BD:** una sección visible necesita al menos una imagen (RN-11), órdenes consecutivos sin huecos (RN-12), máximo 50 secciones, 30 imágenes por sección y 10 redes (RN-14, RN-22), y que la URL corresponda a la red elegida (RN-21).
 
+### Productos y catálogos (DB-009, DB-011, DB-018 a DB-022, DB-050, DB-051)
+
+| Tabla | Contenido | Reglas en la BD |
+|---|---|---|
+| `sat_clave_prod_serv`, `sat_clave_unidad` | c_ClaveProdServ y c_ClaveUnidad (semilla mínima; el catálogo completo se importa antes de producción) | Índices trigram (`pg_trgm`) para buscar por descripción o clave |
+| `unidad_medida` | Clave (`PZA`), nombre, abreviatura, plural, clave SAT, acepta decimales, decimales (0–3), mínimo e incremento | Sin decimales → decimales 0 y mínimo/incremento enteros. Semilla: pieza, metro, kilo, litro, caja, rollo |
+| `categoria` | Nombre, slug, orden, activa, mostrar en menú, datos SAT sugeridos (D-38) | Nombre único normalizado entre activas (`ux_categoria_nombre_activa`); en el menú solo si está activa |
+| `producto` | SKU, código de barras, nombre, slug, estado (`borrador` \| `publicado` \| `inactivo`), descripciones, precio con IVA, datos SAT, vender en línea | Ver abajo |
+| `producto_imagen` | Clave, alt (5–150), orden, principal, ancho y alto | Máximo 5 (trigger `tg_producto_imagen_maximo`), una principal, orden único diferible. Se borran con el producto |
+| `producto_categoria` | Producto, categoría, principal | Ver abajo |
+| `producto_marca` | Producto, marca, orden (la primera es la de la tarjeta) | Sin repetir marca; orden único diferible; una marca inactiva no se asigna (`ck_producto_marca_activa`), pero desactivarla no la quita de los productos que ya la tienen. La marca es opcional (D-54) |
+| `regimen_capital` | Abreviatura ("S.A. de C.V."), descripción, activo, orden | Abreviatura única sin importar mayúsculas. Semilla: S.A. de C.V., S. de R.L. de C.V., S.A.P.I. de C.V., S.C., A.C. |
+
+**Producto (DB-020, DB-021).**
+
+- **SKU automático.** El SKU sale de la secuencia `sku_seq` (`P-000001`, `P-000002`…) como default de la columna. EF Core lo lee de vuelta al insertar, y un trigger impide cambiarlo (error `23001`). La secuencia no repite aunque dos administradores den de alta al mismo tiempo. El formato `P-` + 6 dígitos alcanza para 999 999 productos.
+- **Nombre y código de barras únicos.** El nombre es único normalizado entre productos no inactivos (`ux_producto_nombre_activo`, con `normalizar_nombre`). El código de barras es de 8 a 14 dígitos y único si existe. Su dígito verificador lo valida la API.
+- **Regla de publicación.** Un producto publicado siempre tiene precio, clave SAT, unidad y objeto de impuesto (`ck_producto_publicable`). La tasa de IVA puede ser `NULL`, que significa exento. Con objeto de impuesto `01` ("no objeto") no lleva tasa. La clave `01010101` está prohibida.
+- **Categorías (DB-050).** Si el producto tiene categorías, exactamente una es la principal: el índice único parcial impide dos y un trigger exige una. Un producto **publicado** necesita su categoría principal **activa** (`ck_producto_publicado_categoria`), así que no se puede quitar la última categoría ni desactivar la principal de un publicado.
+  - Estas dos reglas son *constraint triggers* **diferidos**: se revisan al confirmar la transacción, así la API puede publicar y asignar categorías, o cambiar la principal, en cualquier orden.
+  - El error lleva el nombre de la regla en `ConstraintName` para que la API responda `409` con un código estable.
+
+**Reglas que quedan para la API:** al publicar, que la unidad esté activa (RN-UM04) y que haya imagen principal (RN-PR01). También el dígito verificador del código de barras y la CLABE, y que el slug se genere del nombre.
+
+### Tienda y auditoría (DB-026, DB-033)
+
+| Tabla | Contenido | Reglas en la BD |
+|---|---|---|
+| `store_settings` | Tienda abierta y mensaje, datos SPEI (banco, titular, CLABE), WhatsApp de pedidos, umbral de pocas existencias, límite de pedidos por IP | Registro único. Cerrada exige mensaje. SPEI completo o vacío. CLABE de 18 dígitos |
+| `metodo_pago` | `tarjeta`, `efectivo_mostrador`, `efectivo_domicilio`, `spei`: nombre, activo, vencimiento en minutos | Fijos (`CHECK` de clave). El efectivo a domicilio nunca vence; los demás vencen entre 5 min y 7 días |
+| `audit_log` | Entidad, id, acción (`alta`, `cambio`, `desactivacion`, `reactivacion`, `baja`), antes y después en `jsonb`, usuario, fecha | Solo se agregan renglones: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` incluso al dueño. Índice por entidad, id y fecha descendente |
+
+- **Semilla de la tienda.** La tienda empieza abierta. Los vencimientos son los de RN-T06: tarjeta 30 min, mostrador 24 h, domicilio sin vencimiento y SPEI 24 h. Solo el **efectivo en mostrador** arranca activo; los otros métodos necesitan antes credenciales de Mercado Pago, CLABE o zonas de entrega.
+- **Claves en snake_case.** Las claves de varias palabras se guardan así (`efectivo_mostrador`) con `SnakeCaseEnumConverter`.
+- **Bitácora.** El interceptor que llena `audit_log` es API-002.
+
+### Roles y privilegios (DB-003, DB-048)
+
+La migración `RolesBd` crea tres **roles de grupo** sin `LOGIN` ni contraseña, solo si no existen, porque los roles son del servidor y no de la base. Su `Down` quita los privilegios pero no borra los roles.
+
+| Objeto | `rol_admin_api` | `rol_public` | `rol_cron` |
+|---|---|---|---|
+| Tablas de la app (las actuales y las que creen migraciones futuras) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` | — | — |
+| Catálogos `sat_*` | `SELECT` | — | — |
+| `site_settings`, `footer_settings`, `tema_configuracion`, `store_settings`, `metodo_pago` | Sin `DELETE` | — | — |
+| `audit_log` | `SELECT`, `INSERT` | — | — |
+| `__EFMigrationsHistory` | — | — | — |
+| Secuencias (`sku_seq`…) | `USAGE`, `SELECT` | — | — |
+| `v_public_tema` (DB-048) | `SELECT` | `SELECT` | — |
+
+- **Sin acceso para nadie más.** `PUBLIC` no tiene acceso al esquema. En Supabase también se le quita todo a `anon` y `authenticated`, porque el sitio no expone la BD por la API de Supabase.
+- **Quién da los demás permisos.** `rol_public` recibirá las vistas públicas (DB-034) y las funciones de pedido; `rol_cron`, `fn_expirar_pedidos` (DB-044).
+- **`v_public_tema`.** Da una fila con la paleta, los colores efectivos (los personalizados, si existen, o los de la paleta), el logo, su alt y `updated_at`. No expone nada más.
+
+**Usuarios con los que se conectan las aplicaciones.** Se crean a mano, una vez por ambiente, con una contraseña que va solo en user-secrets o en el gestor de secretos. Las migraciones las sigue aplicando el dueño del esquema.
+
+```sql
+CREATE ROLE sitio_admin_api LOGIN PASSWORD '<desde el gestor de secretos>' IN ROLE rol_admin_api;
+CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN ROLE rol_public;
+```
+
 ## Logs (INF-014)
 
 Serilog escribe **una línea JSON por evento** en la consola, en formato compacto:
@@ -219,6 +280,8 @@ dotnet test                                    # todo
 Las pruebas de BD usan `PostgreSqlFixture`: lee la cadena de `SITIO_TEST_DB`, crea un esquema `test_xxxxxxxx` por corrida (con `search_path` apuntando a él) y lo borra al terminar. Si la variable no existe, las pruebas fallan con un mensaje que lo explica.
 
 `LocalDatabaseTests` también verifica que la base **no** esté en modo Oracle de EDB (tipo `DATE` estándar, `NULL || 'x'` = `NULL`) y que existan las extensiones requeridas.
+
+`SeguridadBdTests` comprueba los privilegios asumiendo cada rol (`GRANT rol_x TO CURRENT_USER; SET LOCAL ROLE rol_x`) dentro de la transacción que se revierte. Por eso el usuario de `SITIO_TEST_DB` necesita `CREATEROLE`; en local lo da `db/setup-local.sql`, y en el CI se usa `postgres`.
 
 > Aserciones: se usa `Assert` de xUnit. No se usa FluentAssertions porque desde la v8 requiere licencia comercial.
 
