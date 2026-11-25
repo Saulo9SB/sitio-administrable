@@ -1,0 +1,3 @@
+# Código generado por "dotnet ef migrations add": los analizadores de estilo no aplican.
+[*.cs]
+generated_code = true
