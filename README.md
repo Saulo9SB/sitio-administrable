@@ -36,8 +36,11 @@ psql -h localhost -p 5444 -U enterprisedb -d shopping_produccion -f db/setup-loc
 #    (formato en .env.example; nunca en el repositorio)
 setx SITIO_TEST_DB "Host=localhost;Port=5444;Database=shopping_produccion;Username=shopping_produc;Password=..."
 
-# 3. Backend
+# 3. Backend (la API lee su cadena de conexión de user-secrets; ver backend/README.md)
 cd backend
+dotnet tool restore
+dotnet user-secrets set "ConnectionStrings:Sitio" "Host=localhost;Port=5444;Database=shopping_produccion;Username=shopping_produc;Password=..." --project src/Sitio.AdminApi
+dotnet ef database update --project src/Sitio.Infrastructure --startup-project src/Sitio.AdminApi
 dotnet build
 dotnet test --filter "Category!=Integration"   # sin base de datos
 dotnet test                                    # todo (usa SITIO_TEST_DB)

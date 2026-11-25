@@ -1,0 +1,125 @@
+import { Permisos, type Permiso } from '@/auth/permissions'
+
+export interface MenuItem {
+  /** Nombre de la ruta (router/index.ts). */
+  ruta: string
+  path: string
+  etiqueta: string
+  /** Clase de PrimeIcons, p. ej. `pi pi-home`. */
+  icono: string
+  /** Sin permiso = visible para cualquier usuario con sesión. */
+  permiso?: Permiso
+}
+
+export interface MenuSeccion {
+  titulo: string
+  items: MenuItem[]
+}
+
+/** Menú lateral completo. Cada opción declara el permiso que necesita. */
+export const MENU: readonly MenuSeccion[] = [
+  {
+    titulo: 'General',
+    items: [{ ruta: 'home', path: '/', etiqueta: 'Inicio', icono: 'pi pi-home' }],
+  },
+  {
+    titulo: 'Sitio público',
+    items: [
+      {
+        ruta: 'contenido-inicio',
+        path: '/contenido/inicio',
+        etiqueta: 'Página de inicio',
+        icono: 'pi pi-image',
+        permiso: Permisos.contenidoVer,
+      },
+      {
+        ruta: 'contenido-secciones',
+        path: '/contenido/secciones',
+        etiqueta: 'Secciones',
+        icono: 'pi pi-th-large',
+        permiso: Permisos.contenidoVer,
+      },
+      {
+        ruta: 'contenido-footer',
+        path: '/contenido/footer',
+        etiqueta: 'Footer',
+        icono: 'pi pi-minus',
+        permiso: Permisos.contenidoVer,
+      },
+    ],
+  },
+  {
+    titulo: 'Tienda',
+    items: [
+      {
+        ruta: 'pedidos',
+        path: '/pedidos',
+        etiqueta: 'Pedidos',
+        icono: 'pi pi-shopping-cart',
+        permiso: Permisos.pedidosVer,
+      },
+      {
+        ruta: 'productos',
+        path: '/productos',
+        etiqueta: 'Productos',
+        icono: 'pi pi-box',
+        permiso: Permisos.productosVer,
+      },
+      {
+        ruta: 'categorias',
+        path: '/categorias',
+        etiqueta: 'Categorías',
+        icono: 'pi pi-tags',
+        permiso: Permisos.productosVer,
+      },
+      {
+        ruta: 'inventario',
+        path: '/inventario',
+        etiqueta: 'Inventario',
+        icono: 'pi pi-warehouse',
+        permiso: Permisos.inventarioVer,
+      },
+    ],
+  },
+  {
+    titulo: 'Catálogos',
+    items: [
+      {
+        ruta: 'clientes',
+        path: '/clientes',
+        etiqueta: 'Clientes',
+        icono: 'pi pi-users',
+        permiso: Permisos.clientesVer,
+      },
+      {
+        ruta: 'empresa',
+        path: '/empresa',
+        etiqueta: 'Empresa y sucursales',
+        icono: 'pi pi-building',
+        permiso: Permisos.configuracionVer,
+      },
+    ],
+  },
+  {
+    titulo: 'Administración',
+    items: [
+      {
+        ruta: 'usuarios',
+        path: '/usuarios',
+        etiqueta: 'Usuarios y roles',
+        icono: 'pi pi-id-card',
+        permiso: Permisos.usuariosVer,
+      },
+    ],
+  },
+]
+
+/** Menú que ve un usuario: solo opciones permitidas y sin secciones vacías. */
+export function menuVisible(
+  puede: (permiso: Permiso | undefined) => boolean,
+  menu = MENU,
+): MenuSeccion[] {
+  return menu
+    .map((seccion) => ({ ...seccion, items: seccion.items.filter((item) => puede(item.permiso)) }))
+    .filter((seccion) => seccion.items.length > 0)
+}

@@ -1,4 +1,5 @@
 import { forbidNodeModules } from './build/forbid-node-modules'
+import { STATIC_SECURITY_HEADERS } from './security/headers'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -11,6 +12,19 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'es-MX' },
     },
+  },
+
+  runtimeConfig: {
+    public: {
+      // Origen de las imágenes en R2 (INF-013) para la CSP. En Cloudflare: NUXT_PUBLIC_IMAGES_ORIGIN.
+      imagesOrigin: '',
+    },
+  },
+
+  // Encabezados de seguridad (SEC-013) en todas las respuestas; también se escriben en
+  // dist/_headers para los estáticos. La CSP de las páginas va en server/plugins/csp.ts.
+  routeRules: {
+    '/**': { headers: { ...STATIC_SECURITY_HEADERS } },
   },
 
   // SSR en Cloudflare Pages (guía de hosting; D-05: las rutas /server/api leen la BD).
