@@ -5,6 +5,7 @@ using Serilog.Formatting.Compact;
 using Sitio.AdminApi.Errors;
 using Sitio.AdminApi.Health;
 using Sitio.AdminApi.Logging;
+using Sitio.AdminApi.Modules;
 using Sitio.AdminApi.Security;
 using Sitio.Application.Common;
 using Sitio.Infrastructure;
@@ -91,7 +92,13 @@ app.UseHttpsRedirection();
 app.UseCors(AdminWebCorsPolicy);
 
 app.MapSitioHealthChecks();
-app.MapAdminApi(); // /api/admin/*: los módulos agregan aquí sus endpoints
+// /api/admin/*: cada módulo agrega aquí sus endpoints.
+// ⚠️ Aún sin autenticación: SEC-001/SEC-007 agregan RequireAuthorization a este grupo.
+// Mientras tanto la API solo corre en localhost (sin despliegue hasta el final del proyecto).
+app.MapAdminApi()
+    .MapContenido()
+    .MapConfiguracion()
+    .MapCatalogos();
 
 await app.RunAsync().ConfigureAwait(false);
 

@@ -6,6 +6,7 @@ namespace Sitio.Domain.Tienda;
 /// Configuración de la tienda en línea (DB-026, RF-K02 a RF-K08): registro único (id = 1) que
 /// solo se edita. Los métodos de pago y sus vencimientos están en <see cref="MetodoPago"/>.
 /// </summary>
+[Auditado]
 public sealed class StoreSettings : AuditableEntity
 {
     public const short SingletonId = 1;
@@ -37,6 +38,20 @@ public sealed class StoreSettings : AuditableEntity
 
     /// <summary>Peticiones por hora por IP al crear pedidos (RN-T18). El límite por teléfono es fijo: 5 por hora.</summary>
     public int LimitePedidosPorIp { get; private set; } = 20;
+
+    /// <summary>API-047: datos ya limpios (vacío = null) y validados.</summary>
+    public void Actualizar(bool tiendaAbierta, string? mensajeCerrada, string? speiBanco, string? speiTitular, string? speiClabe,
+        string? whatsappPedidos, decimal umbralPocasExistencias, int limitePedidosPorIp)
+    {
+        TiendaAbierta = tiendaAbierta;
+        MensajeCerrada = mensajeCerrada;
+        SpeiBanco = speiBanco;
+        SpeiTitular = speiTitular;
+        SpeiClabe = speiClabe;
+        WhatsappPedidos = whatsappPedidos;
+        UmbralPocasExistencias = umbralPocasExistencias;
+        LimitePedidosPorIp = limitePedidosPorIp;
+    }
 }
 
 /// <summary>Métodos de pago de la tienda (RF-K02). Son fijos; el negocio solo los activa y ajusta su vencimiento.</summary>
@@ -46,6 +61,7 @@ public enum ClaveMetodoPago { Tarjeta, EfectivoMostrador, EfectivoDomicilio, Spe
 /// Método de pago y vencimiento de su apartado (RN-T06). El efectivo a domicilio nunca vence
 /// automáticamente (07 §4): su vencimiento siempre es <c>null</c>.
 /// </summary>
+[Auditado]
 public sealed class MetodoPago : AuditableEntity
 {
     public const int NombreMaxLength = 60;
@@ -70,4 +86,10 @@ public sealed class MetodoPago : AuditableEntity
     public int? VencimientoMinutos { get; private set; }
 
     public int Orden { get; private set; }
+
+    public void Configurar(bool activo, int? vencimientoMinutos)
+    {
+        Activo = activo;
+        VencimientoMinutos = vencimientoMinutos;
+    }
 }

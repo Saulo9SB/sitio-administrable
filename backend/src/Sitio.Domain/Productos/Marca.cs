@@ -6,6 +6,7 @@ namespace Sitio.Domain.Productos;
 /// Marca de producto (DB-049, D-54): Truper, Rosas del Bajío, De la Rosa… Un producto puede
 /// tener cero, una o varias marcas (DB-051). No confundir con el tema (colores y logo del negocio).
 /// </summary>
+[Auditado]
 public sealed class Marca : AuditableEntity
 {
     public const int NombreMaxLength = 80;
@@ -34,4 +35,15 @@ public sealed class Marca : AuditableEntity
     public string? LogoClave { get; private set; }
 
     public string? LogoAlt { get; private set; }
+
+    public void Editar(string nombre, string slug)
+    {
+        Nombre = nombre;
+        Slug = slug;
+    }
+
+    public void CambiarOrden(int orden) => Orden = orden;
+
+    /// <summary>Desactivar la oculta del sitio y de los selectores, sin quitarla de los productos (API-070).</summary>
+    public void CambiarEstado(bool activa) => Activa = activa;
 }

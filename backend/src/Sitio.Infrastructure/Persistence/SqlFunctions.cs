@@ -230,6 +230,43 @@ public static class SqlFunctions
         DROP FUNCTION validar_categorias_producto(uuid);
         """;
 
+    /// <summary>
+    /// DB-012: el régimen fiscal y el uso CFDI de la empresa aplican a su tipo de persona y son
+    /// compatibles entre sí (catálogo c_UsoCFDI, columna "Régimen Fiscal Receptor").
+    /// </summary>
+    public const string CreateValidarDatosFiscalesEmpresa =
+        """
+        CREATE FUNCTION validar_datos_fiscales_empresa() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM sat_regimen_fiscal r WHERE r.clave = NEW.regimen_fiscal
+                           AND CASE NEW.tipo_persona WHEN 'moral' THEN r.aplica_moral ELSE r.aplica_fisica END) THEN
+                RAISE EXCEPTION 'El régimen fiscal % no aplica a persona %.', NEW.regimen_fiscal, NEW.tipo_persona
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_empresa_regimen_tipo_persona';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM sat_uso_cfdi u WHERE u.clave = NEW.uso_cfdi
+                           AND CASE NEW.tipo_persona WHEN 'moral' THEN u.aplica_moral ELSE u.aplica_fisica END) THEN
+                RAISE EXCEPTION 'El uso CFDI % no aplica a persona %.', NEW.uso_cfdi, NEW.tipo_persona
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_empresa_uso_tipo_persona';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM sat_regimen_fiscal_uso_cfdi x
+                           WHERE x.regimen_fiscal_clave = NEW.regimen_fiscal AND x.uso_cfdi_clave = NEW.uso_cfdi) THEN
+                RAISE EXCEPTION 'El uso CFDI % no es compatible con el régimen %.', NEW.uso_cfdi, NEW.regimen_fiscal
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_empresa_uso_regimen';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_empresa_datos_fiscales BEFORE INSERT OR UPDATE OF tipo_persona, regimen_fiscal, uso_cfdi ON empresa
+            FOR EACH ROW EXECUTE FUNCTION validar_datos_fiscales_empresa();
+        """;
+
+    public const string DropValidarDatosFiscalesEmpresa =
+        """
+        DROP TRIGGER tg_empresa_datos_fiscales ON empresa;
+        DROP FUNCTION validar_datos_fiscales_empresa();
+        """;
+
     /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>
     public const string CreateAuditLogSoloAgregar =
         """

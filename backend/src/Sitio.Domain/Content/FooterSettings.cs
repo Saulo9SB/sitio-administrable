@@ -6,6 +6,7 @@ namespace Sitio.Domain.Content;
 /// Footer del sitio (DB-006, RF-F02 a RF-F09): registro único y campos fijos, todos opcionales.
 /// Lo vacío se guarda como NULL y no se muestra (RN-17). El año del copyright no se guarda (RN-23).
 /// </summary>
+[Auditado]
 public sealed class FooterSettings : AuditableEntity
 {
     public const short SingletonId = 1;
@@ -47,6 +48,23 @@ public sealed class FooterSettings : AuditableEntity
     public string? CopyrightName { get; private set; }
 
     public string? PrivacyNotice { get; private set; }
+
+    /// <summary>API-026: campos fijos ya limpios (vacío = null) y validados. El logo y las redes van aparte.</summary>
+    public void Actualizar(
+        string? tagline, string? phone, string? email, string? address, string? mapsUrl,
+        string? whatsappNumber, string? whatsappMessage, string? businessHours, string? copyrightName, string? privacyNotice)
+    {
+        Tagline = tagline;
+        Phone = phone;
+        Email = email;
+        Address = address;
+        MapsUrl = mapsUrl;
+        WhatsappNumber = whatsappNumber;
+        WhatsappMessage = whatsappMessage;
+        BusinessHours = businessHours;
+        CopyrightName = copyrightName;
+        PrivacyNotice = privacyNotice;
+    }
 }
 
 /// <summary>Red social del footer (RN-21, RN-22).</summary>

@@ -1,0 +1,57 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Sitio.AdminApi.Errors;
+
+/// <summary>
+/// Traduce una violación de restricción de PostgreSQL a 409 con un <c>code</c> estable. La BD es la
+/// autoridad (índices únicos, triggers con nombre de restricción): aunque dos peticiones pasen la
+/// validación al mismo tiempo, la segunda recibe un error claro y no un 500.
+/// </summary>
+public static class DbConstraintErrors
+{
+    /// <summary>Restricciones con un código y un mensaje propios. Las demás usan el genérico de su tipo.</summary>
+    private static readonly Dictionary<string, (string Code, string Message)> Conocidas = new(StringComparer.Ordinal)
+    {
+        ["ux_marca_nombre_activa"] = ("marca_duplicada", "Ya existe una marca activa con ese nombre."),
+        ["ix_marca_slug"] = ("marca_slug_duplicado", "Ya existe una marca con ese slug."),
+        ["ux_regimen_capital_abreviatura"] = ("regimen_capital_duplicado", "Ya existe un régimen capital con esa abreviatura."),
+        ["ix_unidad_medida_clave"] = ("unidad_duplicada", "Ya existe una unidad con esa clave."),
+        ["ix_unidad_medida_nombre"] = ("unidad_duplicada", "Ya existe una unidad con ese nombre."),
+        ["fk_unidad_medida_sat_clave_unidad_clave_unidad_sat"] = ("clave_sat_inexistente", "La clave de unidad SAT no existe."),
+        ["ck_producto_publicado_categoria"] = ("producto_sin_categoria_activa", "Un producto publicado necesita una categoría principal activa."),
+        ["ck_producto_publicable"] = ("producto_incompleto", "Un producto publicado no puede quedarse sin un dato obligatorio."),
+    };
+
+    /// <summary>Devuelve el ProblemDetails si la excepción es una violación de restricción; si no, <c>null</c>.</summary>
+    public static ProblemDetails? From(DbUpdateException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        if (exception.InnerException is not PostgresException pg)
+        {
+            return null;
+        }
+
+        (string Code, string Message)? error = pg.ConstraintName is { } name && Conocidas.TryGetValue(name, out var conocida)
+            ? conocida
+            : pg.SqlState switch
+            {
+                PostgresErrorCodes.UniqueViolation => ("registro_duplicado", "Ya existe un registro con esos datos."),
+                PostgresErrorCodes.ForeignKeyViolation => ("referencia_invalida", "El registro relacionado no existe o está en uso."),
+                PostgresErrorCodes.CheckViolation => ("regla_de_datos", "Los datos no cumplen una regla del sistema."),
+                PostgresErrorCodes.RestrictViolation => ("operacion_no_permitida", "La operación no está permitida."),
+                _ => null,
+            };
+
+        return error is null
+            ? null
+            : new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "La operación no se puede completar.",
+                Detail = error.Value.Message,
+                Extensions = { ["code"] = error.Value.Code },
+            };
+    }
+}

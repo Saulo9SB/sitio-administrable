@@ -7,6 +7,7 @@ namespace Sitio.Domain.Tema;
 /// completa y las variantes con contraste AA las calcula el paquete <c>@sitio/tema</c>.
 /// Las predefinidas (Base, Ferretería, Florería, Dulcería) no se pueden borrar.
 /// </summary>
+[Auditado]
 public sealed class PaletaTema : AuditableEntity
 {
     public const int ClaveMaxLength = 40;
@@ -44,6 +45,7 @@ public sealed class PaletaTema : AuditableEntity
 /// Identidad visual elegida por el negocio (DB-047): registro único (id = 1) que apunta a una
 /// paleta y puede sobrescribir cualquiera de sus dos colores. También guarda el logo del negocio.
 /// </summary>
+[Auditado]
 public sealed class TemaConfiguracion : AuditableEntity
 {
     public const short SingletonId = 1;
@@ -66,4 +68,19 @@ public sealed class TemaConfiguracion : AuditableEntity
     public string? LogoClave { get; private set; }
 
     public string? LogoAlt { get; private set; }
+
+    /// <summary>Elige otra paleta y descarta los colores personalizados (API-068).</summary>
+    public void ElegirPaleta(Guid paletaId)
+    {
+        PaletaId = paletaId;
+        ColorMarca = null;
+        ColorAcento = null;
+    }
+
+    /// <summary>Sobrescribe los dos colores sobre la paleta actual (<c>#rrggbb</c> en minúsculas).</summary>
+    public void Personalizar(string colorMarca, string colorAcento)
+    {
+        ColorMarca = colorMarca;
+        ColorAcento = colorAcento;
+    }
 }

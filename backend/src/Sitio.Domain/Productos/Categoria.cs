@@ -3,6 +3,7 @@ using Sitio.Domain.Common;
 namespace Sitio.Domain.Productos;
 
 /// <summary>Categoría del catálogo público y datos SAT sugeridos (DB-019, D-53/D-54).</summary>
+[Auditado]
 public sealed class Categoria : AuditableEntity
 {
     public Guid Id { get; private set; } = Guid.CreateVersion7();

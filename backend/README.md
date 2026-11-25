@@ -176,7 +176,7 @@ La migración `RolesBd` crea tres **roles de grupo** sin `LOGIN` ni contraseña,
 | `audit_log` | `SELECT`, `INSERT` | — | — |
 | `__EFMigrationsHistory` | — | — | — |
 | Secuencias (`sku_seq`…) | `USAGE`, `SELECT` | — | — |
-| `v_public_tema` (DB-048) | `SELECT` | `SELECT` | — |
+| `v_public_tema` (DB-048), `v_public_page` (DB-007) | `SELECT` | `SELECT` | — |
 
 - **Sin acceso para nadie más.** `PUBLIC` no tiene acceso al esquema. En Supabase también se le quita todo a `anon` y `authenticated`, porque el sitio no expone la BD por la API de Supabase.
 - **Quién da los demás permisos.** `rol_public` recibirá las vistas públicas (DB-034) y las funciones de pedido; `rol_cron`, `fn_expirar_pedidos` (DB-044).
@@ -188,6 +188,31 @@ La migración `RolesBd` crea tres **roles de grupo** sin `LOGIN` ni contraseña,
 CREATE ROLE sitio_admin_api LOGIN PASSWORD '<desde el gestor de secretos>' IN ROLE rol_admin_api;
 CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN ROLE rol_public;
 ```
+
+### Empresa y página pública (DB-012, DB-007)
+
+**`empresa`.** Hoy hay una sola (D-23), pero la tabla tiene id para abrir varias sin migrar.
+
+| Campo | Regla en la BD |
+|---|---|
+| Abreviatura | Mayúsculas y números, hasta 10, única |
+| Razón social | En mayúsculas, sin el régimen capital (CFDI 4.0) |
+| Tipo de persona | `fisica` o `moral` |
+| RFC | Formato del SAT, único; 12 caracteres si es moral y 13 si es física |
+| Régimen capital | Solo para persona moral (`ck_empresa_capital_solo_moral`) |
+| Régimen fiscal y uso CFDI | Deben aplicar al tipo de persona y ser compatibles entre sí. Lo revisa el trigger `tg_empresa_datos_fiscales`, que da `ck_empresa_regimen_tipo_persona`, `ck_empresa_uso_tipo_persona` o `ck_empresa_uso_regimen` |
+| Otros | Código postal fiscal de 5 dígitos, nombre comercial, logo con alt, activa |
+
+**`v_public_page`.** Es la página pública en un solo documento JSON (contrato del doc 01 §10), legible por `rol_public`.
+
+- **Qué incluye:**
+  - el Home;
+  - las secciones **visibles**, en orden, con sus imágenes en orden;
+  - el footer con las redes **visibles**;
+  - `updatedAt`, el cambio más reciente de todo lo anterior.
+- **Imágenes.** Van como `key` + dimensiones; Nuxt arma la URL y el `srcset`.
+- **Aviso de privacidad.** No va el texto, solo `hasPrivacyNotice`.
+- **Caché.** Borrar una sección no mueve `updatedAt`, pero el sitio vuelve a leer la vista al vencer su caché de 5 minutos.
 
 ## Logs (INF-014)
 
@@ -239,6 +264,38 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
+## Endpoints de administración (API-002, API-011, API-019, API-026, API-029, API-047, API-068, API-070)
+
+Todos van bajo `/api/admin`.
+
+| Ruta | Métodos | Notas |
+|---|---|---|
+| `/home` | GET, PUT | Título (3–120) y objetivo (10–1000), recortados |
+| `/footer` | GET, PUT | Campos fijos y aviso de privacidad; el logo y las redes van aparte. El teléfono se guarda con 10 dígitos y el WhatsApp con código de país, solo dígitos; acepta espacios, guiones, paréntesis y "+". Lo vacío se guarda como `null` |
+| `/tema`, `/tema/paletas` | GET, PUT `/tema` | `{ paletaId }` elige una paleta y descarta lo personalizado; `{ personalizada: { colorMarca, colorAcento } }` guarda dos colores en minúsculas. Paleta inexistente → 404 |
+| `/store-settings` | GET, PUT | Tienda abierta o cerrada (cerrada exige mensaje), SPEI (CLABE con dígito de control), WhatsApp, umbral, límite por IP y los 4 métodos de pago. Activar SPEI exige sus datos |
+| `/marcas` | GET (`?activa=`), GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | El slug se genera del nombre si no llega. Nombre repetido → 409 `marca_duplicada` |
+| `/catalogos/regimen-capital` | GET, POST, PUT `/{id}`, PATCH `/{id}/estado` | Abreviatura repetida, sin importar mayúsculas → 409 `regimen_capital_duplicado` |
+| `/unidades-medida` | GET, POST, PUT `/{id}`, PATCH `/{id}/estatus` | Reglas de decimales. Desactivar una unidad que usan productos publicados → 409 `unidad_en_uso` |
+
+**Cómo está organizado.**
+
+- **Application:** contratos (`record`) y validadores, por módulo (`Contenido`, `Configuracion`, `Catalogos`). Los validadores revisan el valor **normalizado** (`Normalizar.Texto`, `Normalizar.Digitos`, `Normalizar.Color`), el mismo que se guarda.
+- **AdminApi:** endpoints delgados en `Modules/*Endpoints.cs`. Usan `SitioDbContext` y los métodos del dominio (`Actualizar`, `Editar`, `CambiarEstado`). Toda respuesta de edición incluye `modificado: { updatedAt, updatedBy }`.
+
+**Errores de la BD → 409 (`DbConstraintErrors`).** Una violación de restricción no es un 500: la BD es la autoridad.
+
+- **Códigos propios.** Las restricciones conocidas tienen su código (`marca_duplicada`, `producto_sin_categoria_activa`…).
+- **Códigos genéricos.** Las demás usan el de su tipo: `registro_duplicado`, `referencia_invalida`, `regla_de_datos` u `operacion_no_permitida`.
+- **Concurrencia.** Así, si dos peticiones pasan la validación al mismo tiempo, la segunda recibe un 409 claro.
+
+**Bitácora (API-002).** `AuditLogInterceptor` escribe en `audit_log`, dentro del mismo `SaveChanges`, cada alta, cambio, desactivación, reactivación o baja de las entidades marcadas con `[Auditado]`: producto, categoría, marca, unidad, régimen capital, empresa, tema, paletas, Home, footer, tienda y métodos de pago.
+
+- **Qué guarda.** En un cambio guarda solo las columnas que cambiaron; si no cambió nada, no escribe.
+- **Qué nunca guarda.** Las columnas de auditoría ni las propiedades marcadas con `[NoAuditar]`, como hashes y secretos.
+
+> ⚠️ **Sin autenticación todavía.** SEC-001 y SEC-007 agregan la sesión y los permisos al grupo `/api/admin`. Hasta entonces la API solo corre en localhost.
+
 ## Health check (INF-015)
 
 `GET /health`, sin autenticación:
@@ -280,6 +337,8 @@ dotnet test                                    # todo
 Las pruebas de BD usan `PostgreSqlFixture`: lee la cadena de `SITIO_TEST_DB`, crea un esquema `test_xxxxxxxx` por corrida (con `search_path` apuntando a él) y lo borra al terminar. Si la variable no existe, las pruebas fallan con un mensaje que lo explica.
 
 `LocalDatabaseTests` también verifica que la base **no** esté en modo Oracle de EDB (tipo `DATE` estándar, `NULL || 'x'` = `NULL`) y que existan las extensiones requeridas.
+
+Las pruebas HTTP con BD (`Api/*ApiTests`, colección `PostgreSQL API`) usan **otro** esquema temporal, porque los endpoints confirman sus cambios. Por eso cada prueba usa nombres únicos o fija los campos que revisa.
 
 `SeguridadBdTests` comprueba los privilegios asumiendo cada rol (`GRANT rol_x TO CURRENT_USER; SET LOCAL ROLE rol_x`) dentro de la transacción que se revierte. Por eso el usuario de `SITIO_TEST_DB` necesita `CREATEROLE`; en local lo da `db/setup-local.sql`, y en el CI se usa `postgres`.
 

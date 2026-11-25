@@ -6,6 +6,7 @@ namespace Sitio.Domain.Content;
 /// Configuración del Home (DB-004, RN-01 a RN-04): registro único que solo se edita.
 /// La tabla <c>site_settings</c> tiene exactamente una fila, con <see cref="Id"/> = 1.
 /// </summary>
+[Auditado]
 public sealed class SiteSettings : AuditableEntity
 {
     public const short SingletonId = 1;
@@ -31,4 +32,11 @@ public sealed class SiteSettings : AuditableEntity
 
     /// <summary>Texto alternativo del hero; existe si y solo si existe <see cref="HeroImageKey"/>.</summary>
     public string? HeroImageAlt { get; private set; }
+
+    /// <summary>API-019: textos ya limpios (sin espacios en los extremos) y validados.</summary>
+    public void Actualizar(string title, string objective)
+    {
+        Title = title;
+        Objective = objective;
+    }
 }

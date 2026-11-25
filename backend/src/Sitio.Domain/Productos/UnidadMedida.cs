@@ -3,6 +3,7 @@ using Sitio.Domain.Common;
 namespace Sitio.Domain.Productos;
 
 /// <summary>Unidad de venta y su clave SAT (DB-018).</summary>
+[Auditado]
 public sealed class UnidadMedida : AuditableEntity
 {
     public Guid Id { get; private set; } = Guid.CreateVersion7();
@@ -31,4 +32,19 @@ public sealed class UnidadMedida : AuditableEntity
         CantidadMinima = cantidadMinima;
         Incremento = incremento;
     }
+
+    public void Editar(string nombre, string abreviatura, string? nombrePlural, string claveUnidadSat,
+        bool aceptaDecimales, short decimales, decimal cantidadMinima, decimal incremento)
+    {
+        Nombre = nombre;
+        Abreviatura = abreviatura;
+        NombrePlural = nombrePlural;
+        ClaveUnidadSat = claveUnidadSat;
+        AceptaDecimales = aceptaDecimales;
+        Decimales = decimales;
+        CantidadMinima = cantidadMinima;
+        Incremento = incremento;
+    }
+
+    public void CambiarEstado(bool activa) => Activa = activa;
 }

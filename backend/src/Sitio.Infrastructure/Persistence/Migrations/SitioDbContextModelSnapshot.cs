@@ -468,6 +468,136 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Empresas.Empresa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Abreviatura")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("abreviatura");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("CodigoPostalFiscal")
+                        .IsRequired()
+                        .HasColumnType("char(5)")
+                        .HasColumnName("codigo_postal_fiscal");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LogoAlt")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("logo_alt");
+
+                    b.Property<string>("LogoClave")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("logo_clave");
+
+                    b.Property<string>("NombreComercial")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre_comercial");
+
+                    b.Property<string>("RazonSocial")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("razon_social");
+
+                    b.Property<Guid?>("RegimenCapitalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("regimen_capital_id");
+
+                    b.Property<string>("RegimenFiscal")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("regimen_fiscal");
+
+                    b.Property<string>("Rfc")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)")
+                        .HasColumnName("rfc");
+
+                    b.Property<string>("TipoPersona")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_persona");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("UsoCfdi")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("uso_cfdi");
+
+                    b.HasKey("Id")
+                        .HasName("pk_empresa");
+
+                    b.HasIndex("Abreviatura")
+                        .IsUnique()
+                        .HasDatabaseName("ix_empresa_abreviatura");
+
+                    b.HasIndex("RegimenCapitalId")
+                        .HasDatabaseName("ix_empresa_regimen_capital_id");
+
+                    b.HasIndex("RegimenFiscal")
+                        .HasDatabaseName("ix_empresa_regimen_fiscal");
+
+                    b.HasIndex("Rfc")
+                        .IsUnique()
+                        .HasDatabaseName("ix_empresa_rfc");
+
+                    b.HasIndex("UsoCfdi")
+                        .HasDatabaseName("ix_empresa_uso_cfdi");
+
+                    b.ToTable("empresa", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_empresa_abreviatura", "abreviatura ~ '^[A-Z0-9]{1,10}$'");
+
+                            t.HasCheckConstraint("ck_empresa_capital_solo_moral", "tipo_persona = 'moral' OR regimen_capital_id IS NULL");
+
+                            t.HasCheckConstraint("ck_empresa_codigo_postal", "codigo_postal_fiscal ~ '^[0-9]{5}$'");
+
+                            t.HasCheckConstraint("ck_empresa_logo_alt", "logo_alt IS NULL OR (logo_alt = btrim(logo_alt) AND char_length(logo_alt) BETWEEN 5 AND 150)");
+
+                            t.HasCheckConstraint("ck_empresa_logo_clave", "logo_clave IS NULL OR (btrim(logo_clave) <> '' AND char_length(logo_clave) <= 300)");
+
+                            t.HasCheckConstraint("ck_empresa_logo_con_alt", "(logo_clave IS NULL) = (logo_alt IS NULL)");
+
+                            t.HasCheckConstraint("ck_empresa_nombre_comercial", "nombre_comercial IS NULL OR (btrim(nombre_comercial) <> '' AND char_length(nombre_comercial) <= 120)");
+
+                            t.HasCheckConstraint("ck_empresa_razon_social", "razon_social = upper(razon_social) AND razon_social = btrim(razon_social) AND char_length(razon_social) BETWEEN 1 AND 254");
+
+                            t.HasCheckConstraint("ck_empresa_rfc", "(tipo_persona = 'moral' AND char_length(rfc) = 12) OR (tipo_persona = 'fisica' AND char_length(rfc) = 13)");
+
+                            t.HasCheckConstraint("ck_empresa_rfc_formato", "rfc ~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$'");
+
+                            t.HasCheckConstraint("ck_empresa_tipo_persona", "tipo_persona IN ('fisica', 'moral')");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Empresas.RegimenCapital", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1484,6 +1614,29 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_section_image_section_section_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Empresas.Empresa", b =>
+                {
+                    b.HasOne("Sitio.Domain.Empresas.RegimenCapital", null)
+                        .WithMany()
+                        .HasForeignKey("RegimenCapitalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_empresa_regimenes_capital_regimen_capital_id");
+
+                    b.HasOne("Sitio.Domain.Sat.RegimenFiscal", null)
+                        .WithMany()
+                        .HasForeignKey("RegimenFiscal")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_empresa_sat_regimen_fiscal_regimen_fiscal");
+
+                    b.HasOne("Sitio.Domain.Sat.UsoCfdi", null)
+                        .WithMany()
+                        .HasForeignKey("UsoCfdi")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_empresa_sat_uso_cfdi_uso_cfdi");
                 });
 
             modelBuilder.Entity("Sitio.Domain.Productos.Categoria", b =>

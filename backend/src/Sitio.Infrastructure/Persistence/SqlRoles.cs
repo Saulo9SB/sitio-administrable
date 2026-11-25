@@ -28,7 +28,11 @@ public static class SqlRoles
         BEGIN
             FOREACH v_rol IN ARRAY ARRAY['{{AdminApi}}', '{{Public}}', '{{Cron}}'] LOOP
                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_rol) THEN
-                    EXECUTE format('CREATE ROLE %I NOLOGIN', v_rol);
+                    BEGIN
+                        EXECUTE format('CREATE ROLE %I NOLOGIN', v_rol);
+                    EXCEPTION WHEN duplicate_object OR unique_violation THEN
+                        NULL; -- otra migración (otro esquema o base) lo creó al mismo tiempo
+                    END;
                 END IF;
             END LOOP;
         END;
@@ -111,4 +115,63 @@ public static class SqlRoles
         """;
 
     public const string DropVistaPublicaTema = "DROP VIEW v_public_tema;";
+
+    /// <summary>
+    /// DB-007: la página pública en un solo documento JSON (contrato del doc 01 §10): Home,
+    /// secciones visibles en orden con sus imágenes, y footer con las redes visibles. Las imágenes
+    /// van como clave + dimensiones; Nuxt arma las URL y el srcset. No expone ids internos de
+    /// imágenes, auditoría ni el texto del aviso de privacidad (solo si existe).
+    /// </summary>
+    public const string CreateVistaPublicaPagina =
+        $$"""
+        CREATE VIEW v_public_page AS
+        SELECT jsonb_build_object(
+            'home', jsonb_build_object(
+                'title', s.title,
+                'objective', s.objective,
+                'heroImage', CASE WHEN s.hero_image_key IS NULL THEN NULL
+                                  ELSE jsonb_build_object('key', s.hero_image_key, 'alt', s.hero_image_alt) END),
+            'sections', coalesce((
+                SELECT jsonb_agg(jsonb_build_object(
+                           'id', sec.id,
+                           'title', sec.title,
+                           'description', sec.description,
+                           'layout', sec.layout,
+                           'images', coalesce((
+                               SELECT jsonb_agg(jsonb_build_object(
+                                          'key', i.image_key, 'alt', i.alt_text, 'caption', i.caption,
+                                          'width', i.width, 'height', i.height) ORDER BY i.sort_order)
+                                 FROM section_image i WHERE i.section_id = sec.id), '[]'::jsonb))
+                       ORDER BY sec.sort_order)
+                  FROM section sec WHERE sec.is_visible), '[]'::jsonb),
+            'footer', jsonb_build_object(
+                'logo', CASE WHEN f.logo_image_key IS NULL THEN NULL
+                             ELSE jsonb_build_object('key', f.logo_image_key, 'alt', f.logo_alt) END,
+                'tagline', f.tagline,
+                'phone', f.phone,
+                'email', f.email,
+                'address', f.address,
+                'mapsUrl', f.maps_url,
+                'whatsapp', CASE WHEN f.whatsapp_number IS NULL THEN NULL
+                                 ELSE jsonb_build_object('number', f.whatsapp_number, 'message', f.whatsapp_message) END,
+                'businessHours', f.business_hours,
+                'copyrightName', f.copyright_name,
+                'hasPrivacyNotice', f.privacy_notice IS NOT NULL,
+                'socialLinks', coalesce((
+                    SELECT jsonb_agg(jsonb_build_object('network', l.network, 'label', l.label, 'url', l.url) ORDER BY l.sort_order)
+                      FROM social_link l WHERE l.is_visible), '[]'::jsonb)),
+            'updatedAt', greatest(
+                s.updated_at, f.updated_at,
+                (SELECT max(updated_at) FROM section),
+                (SELECT max(updated_at) FROM section_image),
+                (SELECT max(updated_at) FROM social_link))
+        ) AS page
+          FROM site_settings s
+         CROSS JOIN footer_settings f;
+
+        REVOKE ALL ON v_public_page FROM {{AdminApi}};
+        GRANT SELECT ON v_public_page TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaPublicaPagina = "DROP VIEW v_public_page;";
 }

@@ -9,6 +9,7 @@ public enum EstadoProducto { Borrador, Publicado, Inactivo }
 /// la BD exige el resto de datos al publicar (DB-021). Categorías, marcas e imágenes van en
 /// tablas propias (DB-050, DB-051, DB-022).
 /// </summary>
+[Auditado]
 public sealed class Producto : AuditableEntity
 {
     public const int NombreMaxLength = 120;

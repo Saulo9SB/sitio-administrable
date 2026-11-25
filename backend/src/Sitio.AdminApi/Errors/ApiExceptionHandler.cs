@@ -37,6 +37,10 @@ public sealed partial class ApiExceptionHandler(IProblemDetailsService problemDe
                 };
                 break;
 
+            case Microsoft.EntityFrameworkCore.DbUpdateException dbUpdate when DbConstraintErrors.From(dbUpdate) is { } conflict:
+                problem = conflict;
+                break;
+
             case BadHttpRequestException badRequest:
                 problem = new ProblemDetails
                 {

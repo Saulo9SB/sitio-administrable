@@ -35,11 +35,15 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
         services.AddScoped<AuditingInterceptor>();
+        services.AddScoped<AuditLogInterceptor>();
 
+        // Orden: primero se llenan created_at/updated_at/updated_by; después se escribe la bitácora (API-002).
         services.AddDbContext<SitioDbContext>((provider, options) => options
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(typeof(SitioDbContext).Assembly.FullName))
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(provider.GetRequiredService<AuditingInterceptor>()));
+            .AddInterceptors(
+                provider.GetRequiredService<AuditingInterceptor>(),
+                provider.GetRequiredService<AuditLogInterceptor>()));
 
         return services;
     }
