@@ -43,6 +43,52 @@ test/unit/               ← pruebas Vitest de lógica pura
 
   El filtro solo actúa en `npm run build`; en `npm run dev` el servidor corre en Node y no lo aplica.
 
+## Seguridad HTTP (SEC-013)
+
+**Encabezados en todas las respuestas** (páginas, `/api/*` y estáticos):
+
+| Encabezado | Valor |
+|---|---|
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | Cámara, micrófono, geolocalización, pagos y USB desactivados |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+
+Están definidos en `security/headers.ts` y se aplican con `routeRules`. Nitro también los escribe en `dist/_headers` para los archivos estáticos de Cloudflare Pages.
+
+**Content-Security-Policy de las páginas:**
+- Cada respuesta HTML lleva un **nonce nuevo**, y `server/plugins/csp.ts` se lo agrega a todos sus `<script>`.
+- `script-src` usa `'nonce-…' 'strict-dynamic'`, **sin `'unsafe-inline'` ni `'unsafe-eval'`**.
+- Orígenes externos permitidos:
+  - **Cloudflare Turnstile** (`challenges.cloudflare.com`): script e iframe.
+  - **Mercado Pago:** SDK, iframes e imágenes.
+  - **Imágenes de R2:** el origen se toma de `NUXT_PUBLIC_IMAGES_ORIGIN` (runtime config `imagesOrigin`, solo `https`); se configura en Cloudflare cuando exista el bucket (INF-013).
+- `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'` y `upgrade-insecure-requests`.
+- **En `npm run dev` no se aplica la CSP**, porque Vite inyecta scripts y websockets. Por eso el smoke se corre sobre el build.
+- Para agregar un servicio externo, edita `EXTERNAL_ORIGINS` en `security/headers.ts` y su prueba.
+
+**Smoke del build** (`npm run build && npm run test:e2e`):
+- Levanta `dist/` con `wrangler pages dev`, el mismo runtime de Cloudflare, y la abre con Playwright (Edge en local, Chromium en CI).
+- Comprueba:
+  - que la página hidrata sin ninguna violación de CSP;
+  - que cada respuesta trae un nonce nuevo y todos los scripts lo usan;
+  - que los encabezados están en páginas y API;
+  - que no hay scroll horizontal a 360 px.
+- Si la CSP bloquea los scripts, la prueba falla. Se comprobó quitando el nonce a propósito.
+
+**Límite de peticiones (pendiente de configurar en Cloudflare):**
+- El límite de 60 peticiones por minuto por IP en `/api/*` es una **regla de Cloudflare** (*Security → WAF → Rate limiting rules*), no código de la app. Un límite en memoria no sirve en Workers, porque cada instancia tiene la suya.
+- Regla:
+  - Expresión: `starts_with(http.request.uri.path, "/api/")`
+  - Contar por IP.
+  - Al superarlo, bloquear con respuesta **429**.
+- **El plan gratuito solo permite períodos de 10 s.** Ahí el equivalente es **10 peticiones cada 10 s**, con bloqueo de 10 s.
+- **Excluir `/api/webhooks/mercadopago`** cuando exista, porque esas peticiones las envía Mercado Pago, no el visitante.
+- Verificación: 61 peticiones seguidas a `/api/health` deben devolver 429.
+- Además, cuando el sitio esté publicado, `securityheaders.com` debe calificarlo con A o más.
+
 ## Pruebas
 
 - Vitest en entorno `node` para lógica pura (`test/unit/**/*.spec.ts`). Para componentes con entorno Nuxt se agregará `@nuxt/test-utils` cuando haga falta.
@@ -52,7 +98,7 @@ test/unit/               ← pruebas Vitest de lógica pura
 
 Workflow: [`.github/workflows/public-web.yml`](../.github/workflows/public-web.yml) (INF-010). Corre en cada PR que toca `public-web/` o el propio workflow, en push a `main` y manualmente.
 
-Pasos (Node 24, `npm ci`): `lint` → `typecheck` → `test` → `build` (incluye el bloqueo de módulos de Node sin soporte en Cloudflare). Si uno falla, el check **`public-web`** queda en rojo.
+Pasos (Node 24, `npm ci`): `lint` → `typecheck` → `test` → `build` (incluye el bloqueo de módulos de Node sin soporte en Cloudflare) → smoke con Playwright sobre `wrangler pages dev` (`test:e2e`). Si uno falla, el check **`public-web`** queda en rojo.
 
 **Bloqueo del merge:** en GitHub, *Settings → Branches → main* → "Require status checks to pass" con el check `public-web`. Requiere el repositorio en GitHub (INF-001).
 
