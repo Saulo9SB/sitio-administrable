@@ -25,7 +25,7 @@ public static class ProductosEndpoints
     {
         ArgumentNullException.ThrowIfNull(admin);
 
-        admin.MapPost(Ruta, async Task<IResult> (IFormFile? imagen, [FromForm] string? nombre, SitioDbContext db, ProcesadorImagenes procesador, CancellationToken ct) =>
+        admin.MapPost(Ruta, async Task<IResult> (IFormFile? archivo, [FromForm] string? nombre, SitioDbContext db, ProcesadorImagenes procesador, CancellationToken ct) =>
         {
             var limpio = Normalizar.Texto(nombre);
             if (limpio is null)
@@ -44,18 +44,18 @@ public static class ProductosEndpoints
                 return ErrorCampo("nombre", "El nombre necesita al menos una letra o un número.");
             }
 
-            if (imagen is null || imagen.Length == 0)
+            if (archivo is null || archivo.Length == 0)
             {
-                return Problema("archivo_requerido", "Adjunta la imagen principal en el campo 'imagen'.");
+                return Problema("archivo_requerido", "Adjunta la imagen principal en el campo 'archivo'.");
             }
 
-            if (imagen.Length > ValidadorImagen.TamanoMaximo)
+            if (archivo.Length > ValidadorImagen.TamanoMaximo)
             {
                 return Problema(ValidadorImagen.ArchivoMuyGrande, "La imagen pesa más de 5 MB.");
             }
 
-            using var memoria = new MemoryStream((int)imagen.Length);
-            await imagen.CopyToAsync(memoria, ct);
+            using var memoria = new MemoryStream((int)archivo.Length);
+            await archivo.CopyToAsync(memoria, ct);
             var bytes = memoria.ToArray();
             var validacion = ValidadorImagen.Validar(bytes, UsoImagen.Producto);
             if (!validacion.Valida)

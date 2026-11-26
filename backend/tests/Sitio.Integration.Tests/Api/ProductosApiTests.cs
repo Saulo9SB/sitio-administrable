@@ -40,7 +40,7 @@ public class ProductosApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db)
         {
             var archivo = new ByteArrayContent(imagen);
             archivo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            form.Add(archivo, "imagen", "foto.png");
+            form.Add(archivo, "archivo", "foto.png");
         }
 
         return form;

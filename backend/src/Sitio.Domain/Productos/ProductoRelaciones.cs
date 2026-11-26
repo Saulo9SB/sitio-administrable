@@ -38,6 +38,21 @@ public sealed class ProductoImagen : AuditableEntity
     public int Ancho { get; private set; }
 
     public int Alto { get; private set; }
+
+    /// <summary>API-036: texto alternativo ya limpio y validado.</summary>
+    public void CambiarTextoAlternativo(string texto) => TextoAlternativo = texto;
+
+    public void MarcarPrincipal(bool principal) => EsPrincipal = principal;
+
+    public void CambiarOrden(int orden) => Orden = orden;
+
+    /// <summary>API-036: nuevo archivo para la misma posición; el anterior se borra tras guardar (API-018).</summary>
+    public void ReemplazarArchivo(string imagenClave, int ancho, int alto)
+    {
+        ImagenClave = imagenClave;
+        Ancho = ancho;
+        Alto = alto;
+    }
 }
 
 /// <summary>

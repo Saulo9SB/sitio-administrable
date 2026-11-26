@@ -7,7 +7,7 @@ import {
   type RouterHistory,
 } from 'vue-router'
 
-import type { Permiso } from '@/auth/permissions'
+import { Permisos, type Permiso } from '@/auth/permissions'
 import { MENU } from '@/navigation/menu'
 import { useSessionStore } from '@/stores/session'
 import HomeView from '../views/HomeView.vue'
@@ -30,6 +30,7 @@ const VISTAS: Record<string, () => Promise<unknown>> = {
   marcas: () => import('../views/MarcasView.vue'), // ADM-042
   'unidades-medida': () => import('../views/UnidadesMedidaView.vue'), // ADM-019
   clientes: () => import('../views/ClientesView.vue'), // ADM-036
+  productos: () => import('../views/ProductosView.vue'), // ADM-022 (la lista llega con ADM-021)
   usuarios: () => import('../views/UsuariosView.vue'), // ADM-007
   roles: () => import('../views/RolesView.vue'), // ADM-008
   empresa: () => import('../views/EmpresaView.vue'), // ADM-009
@@ -69,6 +70,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { titulo: 'Cambiar contraseña', sinLayout: true },
   },
   ...rutasDelMenu,
+  {
+    // Formulario completo del producto (ADM-023); hasta entonces, el aviso de "próximamente".
+    path: '/productos/:id',
+    name: 'producto',
+    component: () => import('../views/ProximamenteView.vue'),
+    meta: { permiso: Permisos.productosVer, titulo: 'Producto' },
+  },
   // Catálogo de componentes comunes (ADM-006): solo en desarrollo, no se publica.
   ...(import.meta.env.DEV
     ? [
