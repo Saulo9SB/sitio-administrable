@@ -14,7 +14,10 @@ export default defineConfig({
   // En desarrollo, /api va a la AdminApi local (mismo origen para las cookies de sesión).
   server: {
     proxy: {
-      '/api': { target: process.env.VITE_API_TARGET ?? 'http://localhost:5265', changeOrigin: false },
+      '/api': {
+        target: process.env.VITE_API_TARGET ?? 'http://localhost:5265',
+        changeOrigin: false,
+      },
     },
   },
   resolve: {

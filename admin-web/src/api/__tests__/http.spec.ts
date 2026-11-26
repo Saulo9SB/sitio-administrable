@@ -51,14 +51,12 @@ describe('cliente HTTP (ADM-002)', () => {
   it('400 trae los errores por campo', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn<typeof fetch>()
-        .mockResolvedValue(
-          respuesta(400, {
-            title: 'Hay datos por corregir.',
-            errors: { nombre: ['Es obligatorio.'] },
-          }),
-        ),
+      vi.fn<typeof fetch>().mockResolvedValue(
+        respuesta(400, {
+          title: 'Hay datos por corregir.',
+          errors: { nombre: ['Es obligatorio.'] },
+        }),
+      ),
     )
 
     const error = (await api('/marcas').catch((e) => e)) as ApiError
