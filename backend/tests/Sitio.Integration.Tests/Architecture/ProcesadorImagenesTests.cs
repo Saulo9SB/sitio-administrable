@@ -117,4 +117,75 @@ public sealed class ProcesadorImagenesTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => procesador.ProcesarAsync([1, 2, 3, 4], "productos"));
         Assert.False(Directory.Exists(raiz) && Directory.EnumerateFiles(raiz, "*", SearchOption.AllDirectories).Any());
     }
+
+    // ---- API-018 ----
+
+    [Fact]
+    public async Task Deleting_the_previous_key_removes_its_three_variants_only()
+    {
+        var procesador = new ProcesadorImagenes(new AlmacenamientoLocal(raiz));
+        var anterior = await procesador.ProcesarAsync(Jpeg(2000, 1000), "productos");
+        var nueva = await procesador.ProcesarAsync(Jpeg(2000, 1000), "productos");
+
+        await procesador.BorrarAnteriorAsync(anterior);
+
+        var archivos = Directory.EnumerateFiles(raiz, "*.webp", SearchOption.AllDirectories).ToList();
+        Assert.Equal(3, archivos.Count);
+        Assert.All(archivos, a => Assert.Contains(nueva["productos/".Length..], a, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Without_previous_key_nothing_is_deleted(string? clave)
+    {
+        var almacen = new AlmacenamientoQueFalla();
+        await new ProcesadorImagenes(almacen).BorrarAnteriorAsync(clave);
+        Assert.Equal(0, almacen.Intentos);
+    }
+
+    [Fact]
+    public async Task Storage_failure_on_delete_is_logged_and_does_not_throw()
+    {
+        var almacen = new AlmacenamientoQueFalla();
+        var log = new LogEnMemoria();
+
+        await new ProcesadorImagenes(almacen, log).BorrarAnteriorAsync("productos/0193abc");
+
+        Assert.Equal(3, almacen.Intentos);
+        Assert.Equal(3, log.Advertencias.Count);
+        Assert.All(log.Advertencias, m => Assert.Contains("productos/0193abc/", m, StringComparison.Ordinal));
+    }
+
+    private sealed class AlmacenamientoQueFalla : Sitio.Application.Common.IAlmacenamiento
+    {
+        public int Intentos { get; private set; }
+
+        public Task SubirAsync(Stream contenido, string clave, string contentType, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task BorrarAsync(string clave, CancellationToken ct = default)
+        {
+            Intentos++;
+            throw new Sitio.Application.Common.AlmacenamientoException("R2 no responde", transitoria: true);
+        }
+    }
+
+    private sealed class LogEnMemoria : Microsoft.Extensions.Logging.ILogger<ProcesadorImagenes>
+    {
+        public List<string> Advertencias { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            ArgumentNullException.ThrowIfNull(formatter);
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                Advertencias.Add(formatter(state, exception));
+            }
+        }
+    }
 }

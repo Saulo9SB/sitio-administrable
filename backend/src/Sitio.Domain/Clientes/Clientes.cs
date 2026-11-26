@@ -228,4 +228,18 @@ public sealed class ClienteContacto : AuditableEntity
     public void MarcarPrincipal(bool principal) => EsPrincipal = principal;
 
     public void CambiarEstado(bool activo) => Activo = activo;
+
+    /// <summary>API-064: el admin confirma que el contacto pendiente es del cliente; ya sirve para facturar.</summary>
+    public void Aprobar() => Estado = EstadoContacto.Aprobado;
+
+    /// <summary>
+    /// API-064: el contacto pendiente no es del cliente. Se conserva el registro (auditoría) pero se
+    /// desactiva, lo que libera su teléfono para otro cliente (índice y trigger filtran por activo).
+    /// </summary>
+    public void Rechazar()
+    {
+        Estado = EstadoContacto.Rechazado;
+        Activo = false;
+        EsPrincipal = false;
+    }
 }

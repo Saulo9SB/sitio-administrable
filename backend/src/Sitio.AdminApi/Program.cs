@@ -131,12 +131,14 @@ app.MapAdminApi()
     .MapSeccionesYRedes()
     .MapCategoriasMetodosAuditoria()
     .MapImagenes()
+    .MapProductos()
     .MapUsuariosRoles()
     .MapInventario()
     .MapCatalogosSat()
     .MapClientesZonas()
     .MapClientesEdicion()
     .MapClientesContactos()
+    .MapContactosPendientes()
     .MapSucursalesEstado();
 
 await app.RunAsync().ConfigureAwait(false);

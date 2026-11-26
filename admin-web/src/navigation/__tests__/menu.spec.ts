@@ -28,6 +28,7 @@ describe('menuVisible', () => {
       'Productos',
       'Categorías',
       'Marcas',
+      'Unidades de medida',
       'Clientes',
     ])
     expect(menu.map((s) => s.titulo)).not.toContain('Administración')

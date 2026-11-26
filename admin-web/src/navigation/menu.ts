@@ -80,6 +80,13 @@ export const MENU: readonly MenuSeccion[] = [
         permiso: Permisos.productosVer,
       },
       {
+        ruta: 'unidades-medida',
+        path: '/catalogos/unidades-medida',
+        etiqueta: 'Unidades de medida',
+        icono: 'pi pi-calculator',
+        permiso: Permisos.productosVer,
+      },
+      {
         ruta: 'inventario',
         path: '/inventario',
         etiqueta: 'Inventario',
