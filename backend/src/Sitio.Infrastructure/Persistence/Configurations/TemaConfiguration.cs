@@ -49,8 +49,9 @@ internal sealed class TemaConfiguracionConfiguration : IEntityTypeConfiguration<
             t.HasCheckConstraint("ck_tema_configuracion_color_marca", PaletaTemaConfiguration.HexCheck("color_marca", optional: true));
             t.HasCheckConstraint("ck_tema_configuracion_color_acento", PaletaTemaConfiguration.HexCheck("color_acento", optional: true));
             t.HasCheckConstraint("ck_tema_configuracion_logo_clave", SqlChecks.Optional("logo_clave", ImageLimits.KeyMaxLength));
+            // API-069: el alt del logo de identidad admite de 3 a 150 caracteres (no el mínimo general de 5).
             t.HasCheckConstraint("ck_tema_configuracion_logo_alt",
-                SqlChecks.Optional("logo_alt", ImageLimits.AltMinLength, ImageLimits.AltMaxLength));
+                SqlChecks.Optional("logo_alt", TemaConfiguracion.LogoAltMinLength, TemaConfiguracion.LogoAltMaxLength));
             t.HasCheckConstraint("ck_tema_configuracion_logo_con_alt", SqlChecks.BothOrNeither("logo_clave", "logo_alt"));
         });
 
@@ -59,7 +60,7 @@ internal sealed class TemaConfiguracionConfiguration : IEntityTypeConfiguration<
         builder.Property(c => c.ColorMarca).HasColumnType("char(7)");
         builder.Property(c => c.ColorAcento).HasColumnType("char(7)");
         builder.Property(c => c.LogoClave).HasMaxLength(ImageLimits.KeyMaxLength);
-        builder.Property(c => c.LogoAlt).HasMaxLength(ImageLimits.AltMaxLength);
+        builder.Property(c => c.LogoAlt).HasMaxLength(TemaConfiguracion.LogoAltMaxLength);
         // RESTRICT: no se puede borrar la paleta que está en uso.
         builder.HasOne<PaletaTema>().WithMany().HasForeignKey(c => c.PaletaId).OnDelete(DeleteBehavior.Restrict);
         builder.ConfigureAuditColumns();

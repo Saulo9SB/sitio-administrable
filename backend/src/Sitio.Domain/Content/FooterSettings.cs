@@ -65,6 +65,15 @@ public sealed class FooterSettings : AuditableEntity
         CopyrightName = copyrightName;
         PrivacyNotice = privacyNotice;
     }
+
+    /// <summary>API-028: guarda la clave del logo nuevo y su alt (ya validado). Devuelve la clave anterior para borrarla.</summary>
+    public string? CambiarLogo(string clave, string alt)
+    {
+        var anterior = LogoImageKey;
+        LogoImageKey = clave;
+        LogoAlt = alt;
+        return anterior;
+    }
 }
 
 /// <summary>Red social del footer (RN-21, RN-22).</summary>
