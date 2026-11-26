@@ -18,8 +18,9 @@ test('la página carga, hidrata y no registra violaciones de CSP', async ({ page
   })
 
   const response = await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Sitio en construcción' })).toBeVisible()
-  await expect(page.getByTestId('health')).toHaveText('Servidor: ok')
+  // El layout se pinta con o sin BD (sin ella el Home muestra el error amable, PUB-012).
+  await expect(page.locator('main#contenido')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   // Nuxt ya hidrató: la app de Vue está montada en el cliente.
   await expect.poll(() => page.evaluate(() => Boolean(document.querySelector('#__nuxt')?.__vue_app__))).toBe(true)
 

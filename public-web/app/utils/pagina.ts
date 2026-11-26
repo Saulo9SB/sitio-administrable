@@ -27,12 +27,31 @@ export interface FooterPagina {
   socialLinks: RedSocial[]
 }
 
+export const LAYOUTS_SECCION = ['grid', 'carousel', 'alternating'] as const
+export type LayoutSeccion = (typeof LAYOUTS_SECCION)[number]
+
+export interface SeccionPagina {
+  id: string
+  title: string | null
+  description: string | null
+  layout: string
+  images: ImagenPagina[]
+}
+
 export interface Pagina {
   home: { title: string; objective: string; heroImage: ImagenPagina | null }
-  sections: { id: string; title: string | null; description: string | null; layout: string; images: ImagenPagina[] }[]
+  sections: SeccionPagina[]
   footer: FooterPagina
   updatedAt: string
 }
+
+/** Layout de la sección; un valor desconocido (versión futura de la BD) cae en `grid`. */
+export function layoutSeccion(layout: string): LayoutSeccion {
+  return (LAYOUTS_SECCION as readonly string[]).includes(layout) ? (layout as LayoutSeccion) : 'grid'
+}
+
+/** Id del `<h2>` de la sección, para `aria-labelledby`. */
+export const tituloSeccionId = (id: string) => `seccion-${id}-titulo`
 
 /** Teléfono de 10 dígitos para mostrar: "477 123 4567". */
 export function formatearTelefono(telefono: string): string {
