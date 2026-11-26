@@ -2105,6 +2105,10 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("DebeCambiarContrasena")
+                        .HasColumnType("boolean")
+                        .HasColumnName("debe_cambiar_contrasena");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")

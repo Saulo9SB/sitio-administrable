@@ -246,6 +246,20 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
 - **Almacén y sucursal.** El almacén debe ser de la sucursal (`ck_movimiento_almacen_sucursal`).
 - **Solo agregar.** Igual que `audit_log`: un trigger rechaza UPDATE, DELETE y TRUNCATE (`23001`), y `rol_admin_api` no tiene esos privilegios (`42501`).
 
+**`fn_aplicar_movimiento` (DB-025).** Es la única puerta para cambiar existencias. En una transacción, bloquea la fila, la crea si no existe, aplica el movimiento e inserta el renglón en `movimiento_inventario`.
+
+| Tipo | Efecto |
+|---|---|
+| `entrada` | Físico + cantidad |
+| `ajuste` | Físico ± cantidad, con motivo |
+| `reserva` | Apartado + cantidad, solo si hay disponible |
+| `liberacion` | Apartado − cantidad |
+| `entrega` | Surte lo apartado: físico y apartado − cantidad |
+| `venta` | Salida directa de mostrador desde lo disponible |
+
+- **Errores.** Una salida mayor al disponible (`ck_movimiento_disponible`), liberar de más (`ck_movimiento_reservado`) o más decimales de los que permite la unidad (`ck_movimiento_precision`) no cambian nada.
+- **Privilegios.** Solo `rol_admin_api` la ejecuta.
+
 **Existencias (DB-023, D-42).** `existencia` tiene una fila por producto y almacén, con `stock`, `reservado` y `minimo` (`numeric(12,3)`).
 
 - **Reglas en la BD.** Todas las cantidades son ≥ 0, y `reservado` nunca supera a `stock`.
@@ -374,6 +388,45 @@ Todo `/api/admin` exige sesión, salvo `POST /auth/login`. Los permisos por acci
 
 **Pruebas.** `AdminApiDbTestBase` crea un Administrador de pruebas con `UserManager` e inicia sesión por HTTPS, porque la cookie es `Secure`.
 
+### Contraseñas, primer Administrador, permisos, CSRF y MFA (SEC-003, SEC-004, SEC-005, SEC-007, SEC-012)
+
+**Contraseñas (SEC-003).** Al menos 10 caracteres, con letras y números; los mensajes de Identity están en español.
+
+- Un usuario con `debe_cambiar_contrasena` (contraseña temporal) solo puede llamar a `POST /auth/change-password` `{ actual, nueva }`, `/auth/me`, `/auth/csrf` y `/auth/logout`.
+- Cualquier otra ruta responde **403** con `code: password_change_required`.
+
+**Primer Administrador (SEC-004).**
+
+```bash
+SITIO_ADMIN_PASSWORD='Temporal-2026' dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx --name "Ana López"
+```
+
+- **Contraseña.** Sin la variable, se pide en la consola sin mostrarse. Nunca va como argumento, porque quedaría en el historial.
+- **Resultado.** Crea el usuario con el rol de sistema y la contraseña marcada como temporal. Si ya hay un Administrador, no cambia nada.
+- **Sin `--email` o `--name`.** Muestra el uso y sale con código 2.
+
+**Permisos (SEC-007).** `Security/PermisosPorRuta` asigna a cada ruta de `/api/admin` el permiso de lectura (GET) o de escritura (POST, PUT, PATCH, DELETE).
+
+- La convención `ConPermisosPorRuta()` agrega a cada endpoint la política `permiso:<clave>`, que exige el claim `permiso`.
+- Sin el permiso → **403**.
+- `Every_admin_endpoint_has_a_permission_or_is_session_only` falla si un endpoint nuevo queda sin regla.
+- La matriz está documentada en [docs/matriz-permisos.md](../docs/matriz-permisos.md) (DOC-003), y una prueba la compara con la semilla.
+
+**CSRF (SEC-012).** El login, `/auth/me` y `/auth/csrf` dejan la cookie legible `XSRF-TOKEN`, ligada a la sesión.
+
+- Toda escritura bajo `/api/admin` (salvo el login) debe traer ese valor en el encabezado `X-XSRF-TOKEN`; sin él → **400** `csrf_invalido`.
+- El admin-web ya lo hace (`src/api/http.ts`).
+
+**MFA con TOTP (SEC-005).**
+
+| Paso | Qué hace |
+|---|---|
+| `POST /auth/mfa/enrolar` | Devuelve la clave y la URI `otpauth://` para el QR |
+| `POST /auth/mfa/verificar` `{ codigo }` | Con un código válido activa MFA y devuelve 10 códigos de recuperación. Con uno incorrecto → 400, y MFA no se activa |
+| Login con MFA activo | Pide `codigo` (o `codigoRecuperacion`); sin él → 401 `mfa_requerido` |
+
+Volverlo obligatorio para el Administrador es SEC-006.
+
 ## Health check (INF-015)
 
 `GET /health`, sin autenticación:
@@ -417,6 +470,8 @@ Las pruebas de BD usan `PostgreSqlFixture`: lee la cadena de `SITIO_TEST_DB`, cr
 `LocalDatabaseTests` también verifica que la base **no** esté en modo Oracle de EDB (tipo `DATE` estándar, `NULL || 'x'` = `NULL`) y que existan las extensiones requeridas.
 
 Las pruebas HTTP con BD (`Api/*ApiTests`, colección `PostgreSQL API`) usan **otro** esquema temporal, porque los endpoints confirman sus cambios. Por eso cada prueba usa nombres únicos o fija los campos que revisa.
+
+**Datos de prueba (QA-001).** `Database/DatosPrueba.Base` es SQL para la transacción de cada prueba: 1 empresa, 2 sucursales, 3 almacenes, 5 productos (3 por pieza y 2 por kilo) y un usuario por rol, todos con ids deterministas (`DatosPrueba.Id("…")`).
 
 `SeguridadBdTests` comprueba los privilegios asumiendo cada rol (`GRANT rol_x TO CURRENT_USER; SET LOCAL ROLE rol_x`) dentro de la transacción que se revierte. Por eso el usuario de `SITIO_TEST_DB` necesita `CREATEROLE`; en local lo da `db/setup-local.sql`, y en el CI se usa `postgres`.
 

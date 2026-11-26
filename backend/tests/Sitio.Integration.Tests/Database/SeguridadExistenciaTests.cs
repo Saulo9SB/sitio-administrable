@@ -71,8 +71,8 @@ public class SeguridadExistenciaTests(PostgreSqlFixture db) : SchemaTestBase(db)
         var adminRol = await context.Roles.SingleAsync(r => r.EsSistema);
         var usuario = new Usuario
         {
-            Nombre = "Dueña", RolId = adminRol.Id, UserName = "duena@negocio.mx", NormalizedUserName = "DUENA@NEGOCIO.MX",
-            Email = "duena@negocio.mx", PasswordHash = "HASH-SECRETO", SecurityStamp = "SELLO-SECRETO",
+            Nombre = "Dueña", RolId = adminRol.Id, UserName = "propietaria@negocio.mx", NormalizedUserName = "PROPIETARIA@NEGOCIO.MX",
+            Email = "propietaria@negocio.mx", PasswordHash = "HASH-SECRETO", SecurityStamp = "SELLO-SECRETO",
         };
         context.Users.Add(usuario);
         await context.SaveChangesAsync();
@@ -80,7 +80,7 @@ public class SeguridadExistenciaTests(PostgreSqlFixture db) : SchemaTestBase(db)
         var alta = await context.AuditLog.SingleAsync(a => a.Entidad == "usuario" && a.EntidadId == usuario.Id.ToString());
 
         Assert.Equal(AccionAuditoria.Alta, alta.Accion);
-        Assert.Contains("duena@negocio.mx", alta.Despues, StringComparison.Ordinal);
+        Assert.Contains("propietaria@negocio.mx", alta.Despues, StringComparison.Ordinal);
         Assert.DoesNotContain("SECRETO", alta.Despues, StringComparison.Ordinal);
         Assert.NotEqual(default, usuario.CreatedAt);
         await transaction.RollbackAsync();

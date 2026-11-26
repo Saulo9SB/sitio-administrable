@@ -52,8 +52,17 @@ public static class Autenticacion
                 o.Lockout.MaxFailedAccessAttempts = 5;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 o.Lockout.AllowedForNewUsers = true;
+                // SEC-003: 10+ caracteres con al menos un número (la letra la exige ValidadorContrasenaConLetra).
+                o.Password.RequiredLength = 10;
+                o.Password.RequireDigit = true;
+                o.Password.RequireLowercase = false;
+                o.Password.RequireUppercase = false;
+                o.Password.RequireNonAlphanumeric = false;
             })
             .AddSignInManager()
+            .AddDefaultTokenProviders() // SEC-005: TOTP (autenticador) y códigos de recuperación
+            .AddPasswordValidator<ValidadorContrasenaConLetra>()
+            .AddErrorDescriber<ErroresIdentityEnEspanol>()
             .AddClaimsPrincipalFactory<FabricaClaimsUsuario>()
             .AddEntityFrameworkStores<SitioDbContext>();
 
@@ -72,7 +81,9 @@ public static class Autenticacion
             };
         });
 
+        // SEC-007: políticas "permiso:x" creadas al vuelo; la tabla de PermisosPorRuta decide cuál pide cada ruta.
         services.AddAuthorization();
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, ProveedorPoliticasPermiso>();
 
         // SEC-002: límite de intentos de login por IP (además del bloqueo por usuario).
         services.AddRateLimiter(o =>
@@ -117,6 +128,10 @@ public sealed class FabricaClaimsUsuario(UserManager<Usuario> users, IOptions<Id
         }
 
         identity.AddClaims(permisos.Select(p => new Claim(ClaimsSitio.Permiso, p)));
+        if (user.DebeCambiarContrasena)
+        {
+            identity.AddClaim(new Claim(ContrasenaTemporal.Claim, "true"));
+        }
         return identity;
     }
 }

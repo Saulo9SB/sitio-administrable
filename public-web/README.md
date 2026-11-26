@@ -141,6 +141,15 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
 - **Widget.** `TurnstileWidget.vue` carga el script solo donde se usa y emite `token`.
 - **Llaves en local.** Las de prueba públicas de Cloudflare están documentadas en `.dev.vars.example`.
 
+## Página y tema desde la BD (PUB-002, PUB-037)
+
+- **`GET /api/page`.** Devuelve el JSON de `v_public_page` con caché **SWR de 5 minutos** (`defineCachedEventHandler`): la segunda llamada sale de la caché.
+  - Con la BD caída responde 503 con `{ code: 'bd_no_disponible' }`, sin detalles internos, y mientras tanto se sigue sirviendo la última versión buena.
+- **`GET /tema.css`.** Genera las variables de la marca con `@sitio/tema` a partir de `v_public_tema`.
+  - Usa `html:root` y `html:root[data-theme="dark"]`, que ganan al `:root` de `tema-base.css` sin depender del orden de carga.
+  - Tiene la misma caché de 5 minutos y siempre responde 200: sin BD, o con un color que no es hex, va la paleta Base.
+  - El layout la enlaza con `<link rel="stylesheet">`, así la CSP no necesita estilos en línea.
+
 ## Pruebas
 
 - Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.

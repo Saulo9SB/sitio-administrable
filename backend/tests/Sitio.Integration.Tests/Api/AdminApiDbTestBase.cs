@@ -50,8 +50,25 @@ public abstract class AdminApiDbTestBase(PostgreSqlFixture db) : SchemaTestBase(
         var http = ClienteAnonimo(api);
         var login = await http.PostAsJsonAsync("/api/admin/auth/login", new { correo, contrasena = clave });
         Assert.True(login.IsSuccessStatusCode, $"No se pudo iniciar sesión de prueba: {(int)login.StatusCode} {await login.Content.ReadAsStringAsync()}");
+        UsarTokenCsrf(http, login);
         return http;
     }
+
+    /// <summary>SEC-012: copia el token de la cookie XSRF-TOKEN de la respuesta al encabezado X-XSRF-TOKEN, como el admin-web.</summary>
+    protected static void UsarTokenCsrf(HttpClient http, HttpResponseMessage respuesta)
+    {
+        var token = TokenCsrf(respuesta);
+        Assert.False(string.IsNullOrEmpty(token), "La respuesta no emitió la cookie XSRF-TOKEN.");
+        http.DefaultRequestHeaders.Remove(Sitio.AdminApi.Security.Csrf.Encabezado);
+        http.DefaultRequestHeaders.Add(Sitio.AdminApi.Security.Csrf.Encabezado, token);
+    }
+
+    protected static string? TokenCsrf(HttpResponseMessage respuesta) =>
+        respuesta.Headers.TryGetValues("Set-Cookie", out var cookies)
+            ? cookies.Where(c => c.StartsWith(Sitio.AdminApi.Security.Csrf.CookieLegible + "=", StringComparison.Ordinal))
+                .Select(c => Uri.UnescapeDataString(c[(Sitio.AdminApi.Security.Csrf.CookieLegible.Length + 1)..].Split(';')[0]))
+                .LastOrDefault()
+            : null;
 
     /// <summary>Usuario de prueba con Identity (contraseña con hash real). Sin sucursal solo puede ser Administrador.</summary>
     protected static async Task AsegurarUsuarioAsync(AdminApiFactory api, string correo, string clave, bool esAdministrador, Guid? sucursalId = null, bool activo = true)

@@ -15,6 +15,8 @@ export default defineNuxtConfig({
       // Una sola fuente variable autoalojada (sistema de diseño "Tienda local").
       link: [
         { rel: 'preload', href: '/fonts/InterVariable-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: '' },
+        // Colores del negocio desde la BD (PUB-037); sin BD, la paleta Base de tema-base.css.
+        { rel: 'stylesheet', href: '/tema.css' },
       ],
     },
   },

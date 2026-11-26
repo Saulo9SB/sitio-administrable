@@ -2,6 +2,7 @@ using FluentValidation;
 using Serilog;
 using Serilog.Core;
 using Serilog.Formatting.Compact;
+using Sitio.AdminApi.Cli;
 using Sitio.AdminApi.Errors;
 using Sitio.AdminApi.Health;
 using Sitio.AdminApi.Logging;
@@ -37,6 +38,7 @@ builder.Services.AddSitioHealthChecks(connectionString!);
 
 // ---- Sesión (SEC-001/SEC-002): Identity con cookie segura, bloqueo y límite de intentos de login.
 builder.Services.AddSitioAutenticacion(builder.Configuration);
+builder.Services.AddSitioCsrf(); // SEC-012
 
 // ---- CORS (SEC-011): solo los orígenes configurados (el admin-web).
 const string AdminWebCorsPolicy = "admin-web";
@@ -67,6 +69,12 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// SEC-004: `dotnet run -- seed-admin --email … --name …` crea el primer Administrador y termina.
+if (SeedAdmin.EsComando(args))
+{
+    return await SeedAdmin.EjecutarAsync(args, app.Services, Console.Out, SeedAdmin.LeerClaveDeConsola).ConfigureAwait(false);
+}
+
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // 404/405 sin cuerpo → ProblemDetails
@@ -94,14 +102,17 @@ else
 app.UseHttpsRedirection();
 app.UseCors(AdminWebCorsPolicy);
 app.UseAuthentication();
+app.UseContrasenaTemporal(); // SEC-003: con contraseña temporal solo se puede cambiarla
+app.UseSitioCsrf();          // SEC-012: escrituras con X-XSRF-TOKEN
 app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapSitioHealthChecks();
 // /api/admin/*: cada módulo agrega aquí sus endpoints. Todo exige sesión (SEC-001) salvo el
-// login; los permisos por acción llegan con SEC-007.
+// login, y cada ruta pide su permiso según Security/PermisosPorRuta (SEC-007).
 app.MapAdminApi()
     .RequireAuthorization()
+    .ConPermisosPorRuta()
     .MapAuth()
     .MapContenido()
     .MapConfiguracion()
@@ -112,6 +123,7 @@ app.MapAdminApi()
     .MapImagenes();
 
 await app.RunAsync().ConfigureAwait(false);
+return 0;
 
 /// <summary>Punto de entrada expuesto para pruebas de integración (WebApplicationFactory).</summary>
 public partial class Program;

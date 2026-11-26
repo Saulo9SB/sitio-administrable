@@ -438,6 +438,101 @@ public static class SqlFunctions
         DROP FUNCTION impedir_modificar_movimiento();
         """;
 
+    /// <summary>
+    /// DB-025: única puerta para cambiar existencias. En una sola transacción bloquea la existencia,
+    /// la crea si no existe, aplica el tipo de movimiento e inserta el renglón en
+    /// movimiento_inventario. Toda falla deja todo como estaba y lleva nombre de restricción.
+    /// entrada: físico + cantidad · ajuste: físico ± cantidad (con motivo) · reserva: apartado +
+    /// cantidad si hay disponible · liberacion: apartado − cantidad · entrega: surte lo apartado de
+    /// un pedido (físico y apartado − cantidad) · venta: salida directa de mostrador desde lo
+    /// disponible (físico − cantidad). La cantidad respeta los decimales de la unidad del producto.
+    /// </summary>
+    public const string CreateAplicarMovimiento =
+        """
+        CREATE FUNCTION fn_aplicar_movimiento(
+            p_producto_id uuid, p_almacen_id uuid, p_tipo text, p_cantidad numeric,
+            p_motivo text, p_usuario text, p_pedido_id uuid DEFAULT NULL)
+        RETURNS existencia
+        LANGUAGE plpgsql AS $$
+        DECLARE
+            v_sucursal uuid;
+            v_decimales smallint;
+            v_e existencia;
+        BEGIN
+            SELECT sucursal_id INTO v_sucursal FROM almacen WHERE id = p_almacen_id AND activo;
+            IF v_sucursal IS NULL THEN
+                RAISE EXCEPTION 'El almacén no existe o está inactivo.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_almacen_activo';
+            END IF;
+
+            SELECT u.decimales INTO v_decimales
+              FROM producto p LEFT JOIN unidad_medida u ON u.id = p.unidad_medida_id
+             WHERE p.id = p_producto_id;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'El producto no existe.' USING ERRCODE = 'foreign_key_violation';
+            END IF;
+            IF p_cantidad IS NULL OR round(p_cantidad, coalesce(v_decimales, 3)) <> p_cantidad THEN
+                RAISE EXCEPTION 'La cantidad % tiene más decimales de los que permite la unidad (%).', p_cantidad, coalesce(v_decimales, 3)
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_precision';
+            END IF;
+
+            INSERT INTO existencia (producto_id, almacen_id, stock, reservado, minimo, created_at, updated_at, updated_by)
+            VALUES (p_producto_id, p_almacen_id, 0, 0, 0, now(), now(), p_usuario)
+            ON CONFLICT (producto_id, almacen_id) DO NOTHING;
+
+            SELECT * INTO v_e FROM existencia WHERE producto_id = p_producto_id AND almacen_id = p_almacen_id FOR UPDATE;
+
+            CASE p_tipo
+                WHEN 'entrada', 'ajuste' THEN
+                    v_e.stock := v_e.stock + p_cantidad;
+                WHEN 'reserva' THEN
+                    IF v_e.stock - v_e.reservado < p_cantidad THEN
+                        RAISE EXCEPTION 'No hay disponible suficiente: hay %, se piden %.', v_e.stock - v_e.reservado, p_cantidad
+                            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_disponible';
+                    END IF;
+                    v_e.reservado := v_e.reservado + p_cantidad;
+                WHEN 'liberacion' THEN
+                    v_e.reservado := v_e.reservado - p_cantidad;
+                WHEN 'entrega' THEN
+                    v_e.stock := v_e.stock - p_cantidad;
+                    v_e.reservado := v_e.reservado - p_cantidad;
+                WHEN 'venta' THEN
+                    IF v_e.stock - v_e.reservado < p_cantidad THEN
+                        RAISE EXCEPTION 'No hay disponible suficiente: hay %, se piden %.', v_e.stock - v_e.reservado, p_cantidad
+                            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_disponible';
+                    END IF;
+                    v_e.stock := v_e.stock - p_cantidad;
+                ELSE
+                    RAISE EXCEPTION 'Tipo de movimiento desconocido: %', p_tipo
+                        USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_inventario_tipo';
+            END CASE;
+
+            IF v_e.reservado < 0 THEN
+                RAISE EXCEPTION 'No se puede liberar o entregar más de lo apartado.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_reservado';
+            END IF;
+            IF v_e.stock < v_e.reservado OR v_e.stock < 0 THEN
+                RAISE EXCEPTION 'El físico no puede quedar por debajo de lo apartado ni en negativo.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_disponible';
+            END IF;
+
+            UPDATE existencia
+               SET stock = v_e.stock, reservado = v_e.reservado, updated_at = now(), updated_by = p_usuario
+             WHERE producto_id = p_producto_id AND almacen_id = p_almacen_id
+            RETURNING * INTO v_e;
+
+            INSERT INTO movimiento_inventario (sucursal_id, almacen_id, producto_id, tipo, cantidad, motivo, usuario, pedido_id)
+            VALUES (v_sucursal, p_almacen_id, p_producto_id, p_tipo, p_cantidad, nullif(btrim(p_motivo), ''), p_usuario, p_pedido_id);
+
+            RETURN v_e;
+        END;
+        $$;
+        REVOKE EXECUTE ON FUNCTION fn_aplicar_movimiento(uuid, uuid, text, numeric, text, text, uuid) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_aplicar_movimiento(uuid, uuid, text, numeric, text, text, uuid) TO rol_admin_api;
+        """;
+
+    public const string DropAplicarMovimiento = "DROP FUNCTION fn_aplicar_movimiento(uuid, uuid, text, numeric, text, text, uuid);";
+
     /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>
     public const string CreateAuditLogSoloAgregar =
         """
