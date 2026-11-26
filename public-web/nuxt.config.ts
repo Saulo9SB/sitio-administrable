@@ -44,6 +44,11 @@ export default defineNuxtConfig({
   // dist/_headers para los estáticos. La CSP de las páginas va en server/plugins/csp.ts.
   routeRules: {
     '/**': { headers: { ...STATIC_SECURITY_HEADERS } },
+    // PUB-033: la página de seguimiento es privada del comprador (el token es la llave): ni caché
+    // compartida ni buscadores.
+    '/pedido/**': {
+      headers: { ...STATIC_SECURITY_HEADERS, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    },
   },
 
   // SSR en Cloudflare Pages (guía de hosting; D-05: las rutas /server/api leen la BD).

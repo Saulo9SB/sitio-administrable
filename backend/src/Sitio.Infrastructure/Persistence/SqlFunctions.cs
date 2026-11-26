@@ -1083,4 +1083,168 @@ public static class SqlFunctions
         """;
 
     public const string DropFnRegistrarPagoMp = "DROP FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb);";
+
+    /// <summary>
+    /// DB-045 (guardia): convertir y liberar se aplican una sola vez por pedido. La guardia ya no mira
+    /// estado_pago (el pago, la cancelación y el vencimiento lo cambian en momentos distintos), sino los
+    /// movimientos del propio pedido: un 'entrega' = ya se convirtió; un 'liberacion' = ya se liberó.
+    /// El candado sobre el pedido serializa a dos llamadas simultáneas. La API del admin las llama
+    /// directo (pago manual, cancelación, entrega), por eso rol_admin_api recibe EXECUTE.
+    /// </summary>
+    public const string ReemplazarFuncionesReservaPedido =
+        $$"""
+        CREATE OR REPLACE FUNCTION fn_convertir_reserva_venta(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v_suministro record;
+        BEGIN
+            PERFORM 1 FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrega') THEN
+                RETURN 'ya_convertido';
+            END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='liberacion') THEN
+                RETURN 'ya_liberado';
+            END IF;
+            FOR v_suministro IN
+                SELECT s.almacen_id,l.producto_id,s.cantidad FROM linea_suministro s JOIN linea_pedido l ON l.id=s.linea_id
+                 WHERE l.pedido_id=p_pedido_id
+                 ORDER BY l.producto_id,s.almacen_id
+            LOOP
+                PERFORM fn_aplicar_movimiento(v_suministro.producto_id,v_suministro.almacen_id,'entrega',v_suministro.cantidad,
+                                              'Conversión de reserva a venta',p_usuario,p_pedido_id);
+            END LOOP;
+            RETURN 'convertido';
+        END; $$;
+
+        CREATE OR REPLACE FUNCTION fn_liberar_reserva(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v_suministro record;
+        BEGIN
+            PERFORM 1 FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='liberacion') THEN
+                RETURN 'ya_liberado';
+            END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrega') THEN
+                RETURN 'ya_convertido';
+            END IF;
+            FOR v_suministro IN
+                SELECT s.almacen_id,l.producto_id,s.cantidad FROM linea_suministro s JOIN linea_pedido l ON l.id=s.linea_id
+                 WHERE l.pedido_id=p_pedido_id
+                 ORDER BY l.producto_id,s.almacen_id
+            LOOP
+                PERFORM fn_aplicar_movimiento(v_suministro.producto_id,v_suministro.almacen_id,'liberacion',v_suministro.cantidad,
+                                              'Liberación de reserva',p_usuario,p_pedido_id);
+            END LOOP;
+            RETURN 'liberado';
+        END; $$;
+
+        GRANT EXECUTE ON FUNCTION fn_convertir_reserva_venta(uuid,text) TO {{SqlRoles.AdminApi}};
+        GRANT EXECUTE ON FUNCTION fn_liberar_reserva(uuid,text) TO {{SqlRoles.AdminApi}};
+        """;
+
+    /// <summary>
+    /// DB-041 (corrección): convierte la reserva antes de marcar el pedido como pagado, en la misma
+    /// transacción. Si el pedido ya venció, su reserva se liberó y la conversión es un no-op
+    /// ('ya_liberado'): el admin decide surtir o reembolsar (API-057).
+    /// </summary>
+    public const string ReemplazarFnRegistrarPagoMp =
+        """
+        CREATE OR REPLACE FUNCTION fn_registrar_pago_mp(p_provider_payment_id text,p_pedido_id uuid,p_monto numeric,
+                                                        p_estado text,p_raw jsonb)
+        RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        DECLARE v pedido; v_resultado text;
+        BEGIN
+            SELECT * INTO v FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RAISE EXCEPTION 'Pedido no encontrado.' USING ERRCODE='foreign_key_violation'; END IF;
+            IF EXISTS (SELECT 1 FROM pago WHERE proveedor='mercado_pago' AND proveedor_pago_id=p_provider_payment_id) THEN
+                RETURN 'duplicado';
+            END IF;
+
+            v_resultado:=CASE WHEN p_estado='approved' AND p_monto=v.total THEN 'aprobado'
+                              WHEN p_estado='approved' THEN 'monto_no_coincide'
+                              ELSE 'rechazado' END;
+            INSERT INTO pago(id,pedido_id,metodo,proveedor,proveedor_pago_id,estado,monto,raw,usuario,created_at)
+            VALUES (gen_random_uuid(),p_pedido_id,v.metodo_pago,'mercado_pago',p_provider_payment_id,
+                    CASE WHEN v_resultado='rechazado' THEN 'rechazado' ELSE 'aprobado' END,p_monto,p_raw,'publico',now());
+
+            IF v_resultado='aprobado' AND v.estado_pago IN ('pendiente','vencido') THEN
+                PERFORM fn_convertir_reserva_venta(p_pedido_id,'mercado_pago');
+                UPDATE pedido
+                   SET estado_pago=CASE WHEN v.estado_pago='vencido' OR (v.expires_at IS NOT NULL AND v.expires_at<now())
+                                        THEN 'pagado_tras_vencimiento' ELSE 'pagado' END,
+                       paid_at=now(),updated_at=now(),updated_by='mercado_pago'
+                 WHERE id=p_pedido_id;
+            END IF;
+            RETURN v_resultado;
+        END; $$;
+        """;
+
+    /// <summary>DB-043 (ajuste): un pedido cancelado ya liberó su reserva; el cron no lo vuelve a tomar.</summary>
+    public const string ReemplazarFnExpirarPedidos =
+        """
+        CREATE OR REPLACE FUNCTION fn_expirar_pedidos()
+        RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        DECLARE v_pedido record; v_count bigint:=0;
+        BEGIN
+            FOR v_pedido IN
+                SELECT id FROM pedido
+                WHERE estado_pago='pendiente' AND estado_entrega<>'cancelado' AND expires_at IS NOT NULL AND expires_at<now()
+                ORDER BY id FOR UPDATE SKIP LOCKED
+            LOOP
+                IF fn_liberar_reserva(v_pedido.id,'cron') IN ('liberado','ya_liberado') THEN
+                    UPDATE pedido SET estado_pago='vencido',updated_at=now(),updated_by='cron' WHERE id=v_pedido.id;
+                    v_count:=v_count+1;
+                END IF;
+            END LOOP;
+            RETURN v_count;
+        END; $$;
+        """;
+
+    /// <summary>
+    /// DB-040 (lista blanca) y PUB-032/PUB-033: seguimiento público por token. Devuelve solo el primer
+    /// nombre del cliente, colonia y CP (nunca teléfono, calle ni datos fiscales) y las instrucciones
+    /// que el comprador necesita: sucursal (dirección y horario) y, si paga por SPEI, los datos de la cuenta.
+    /// Un token mal formado o inexistente devuelve cero filas, sin distinguir el motivo.
+    /// </summary>
+    public const string CreateFnConsultarPedidoTokenV2 =
+        $$"""
+        DROP FUNCTION fn_consultar_pedido_token(text);
+        CREATE FUNCTION fn_consultar_pedido_token(p_token text)
+        RETURNS TABLE(folio bigint, created_at timestamptz, cliente_nombre text, lineas jsonb, subtotal numeric, envio numeric,
+                      total numeric, tipo_entrega text, metodo_pago text, estado_pago text, estado_entrega text,
+                      expires_at timestamptz, paid_at timestamptz, instrucciones jsonb)
+        LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT
+        AS $$
+            SELECT p.folio, p.created_at, split_part(btrim(p.cliente_nombre), ' ', 1)::text,
+                   coalesce((SELECT jsonb_agg(jsonb_build_object('nombre', l.nombre, 'sku', l.sku, 'unidad', l.unidad,
+                                                                 'precio', l.precio_unitario, 'cantidad', l.cantidad, 'subtotal', l.subtotal)
+                                              ORDER BY l.nombre)
+                               FROM linea_pedido l WHERE l.pedido_id = p.id), '[]'::jsonb),
+                   p.subtotal::numeric, p.envio::numeric, p.total::numeric, p.tipo_entrega::text, p.metodo_pago::text,
+                   p.estado_pago::text, p.estado_entrega::text, p.expires_at, p.paid_at,
+                   jsonb_strip_nulls(jsonb_build_object(
+                       'sucursal', (SELECT jsonb_build_object('nombre', s.nombre, 'direccion', s.direccion, 'horario', s.horario,
+                                                              'telefono', s.telefono, 'mapaUrl', s.mapa_url)
+                                      FROM sucursal s WHERE s.id = p.sucursal_id),
+                       'zona', (SELECT z.nombre FROM zona_entrega z WHERE z.id = p.zona_entrega_id),
+                       'direccion', CASE WHEN p.tipo_entrega = 'domicilio'
+                                         THEN jsonb_build_object('colonia', p.direccion_entrega->>'colonia', 'cp', p.direccion_entrega->>'cp') END,
+                       'spei', CASE WHEN p.metodo_pago = 'spei'
+                                    THEN (SELECT jsonb_build_object('banco', t.spei_banco, 'titular', t.spei_titular, 'clabe', t.spei_clabe)
+                                            FROM store_settings t WHERE t.id = 1) END))
+              FROM pedido p
+             WHERE p_token ~ '^[A-Za-z0-9_-]{32,64}$' AND p.token = p_token;
+        $$;
+        REVOKE ALL ON FUNCTION fn_consultar_pedido_token(text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_consultar_pedido_token(text) TO {{SqlRoles.AdminApi}}, {{SqlRoles.Public}};
+        """;
+
+    /// <summary>Down de <see cref="CreateFnConsultarPedidoTokenV2"/>: vuelve a la versión de DB-040.</summary>
+    public const string RestaurarFnConsultarPedidoToken =
+        $$"""
+        DROP FUNCTION fn_consultar_pedido_token(text);
+        {{CreateFnConsultarPedidoToken}}
+        GRANT EXECUTE ON FUNCTION fn_consultar_pedido_token(text) TO {{SqlRoles.AdminApi}}, {{SqlRoles.Public}};
+        """;
 }

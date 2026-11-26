@@ -71,6 +71,18 @@ public sealed class Pago
         Usuario = null!;
     }
 
+    /// <summary>API-053: pago manual aprobado (efectivo o SPEI) capturado por un usuario del admin.</summary>
+    public static Pago Manual(Guid pedidoId, ClaveMetodoPago metodo, decimal monto, string? referencia, string usuario) => new()
+    {
+        PedidoId = pedidoId,
+        Metodo = metodo,
+        Proveedor = ProveedorPago.Manual,
+        Estado = EstadoMovimientoPago.Aprobado,
+        Monto = monto,
+        Referencia = referencia,
+        Usuario = usuario,
+    };
+
     public Guid Id { get; private set; } = Guid.CreateVersion7();
 
     public Guid PedidoId { get; private set; }

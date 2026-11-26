@@ -85,4 +85,58 @@ public sealed class Pedido : AuditableEntity
     public DateTime? ExpiresAt { get; private set; }
 
     public DateTime? PaidAt { get; private set; }
+
+    /// <summary>¿Cancelado con dinero cobrado? Queda pendiente de reembolso (API-056, API-058).</summary>
+    public bool ReembolsoPendiente =>
+        EstadoEntrega == EstadoEntrega.Cancelado && EstadoPago is EstadoPago.Pagado or EstadoPago.PagadoTrasVencimiento;
+
+    /// <summary>
+    /// API-053/API-055: pago manual (efectivo o SPEI). Solo un pedido pendiente y no cancelado; los
+    /// pagos con tarjeta los registra Mercado Pago. La conversión de la reserva la hace la BD (DB-045).
+    /// </summary>
+    public void MarcarPagado(DateTime pagadoUtc)
+    {
+        if (MetodoPago == ClaveMetodoPago.Tarjeta)
+        {
+            throw new BusinessRuleException("pago_tarjeta", "Los pagos con tarjeta los registra Mercado Pago; no se capturan a mano.");
+        }
+
+        if (EstadoEntrega == EstadoEntrega.Cancelado)
+        {
+            throw new BusinessRuleException("pedido_cancelado", "El pedido está cancelado.");
+        }
+
+        if (EstadoPago != EstadoPago.Pendiente)
+        {
+            throw new BusinessRuleException("pedido_ya_pagado", EstadoPago == EstadoPago.Vencido
+                ? "El pedido venció y su reserva se liberó; no se puede registrar el pago."
+                : "El pedido ya tiene su pago registrado.");
+        }
+
+        EstadoPago = EstadoPago.Pagado;
+        PaidAt = pagadoUtc;
+    }
+
+    /// <summary>API-054: cambia la entrega según <see cref="MaquinaEntrega"/>.</summary>
+    public void CambiarEntrega(EstadoEntrega nuevo, bool ventaConvertida, string? motivoExcepcion)
+    {
+        MaquinaEntrega.Validar(EstadoEntrega, nuevo, TipoEntrega, ventaConvertida, motivoExcepcion);
+        EstadoEntrega = nuevo;
+    }
+
+    /// <summary>API-056: cancelar es final; la segunda vez es un 409 (y no libera de nuevo).</summary>
+    public void Cancelar()
+    {
+        if (EstadoEntrega == EstadoEntrega.Cancelado)
+        {
+            throw new BusinessRuleException("pedido_cancelado", "El pedido ya estaba cancelado.");
+        }
+
+        if (EstadoEntrega == EstadoEntrega.Entregado)
+        {
+            throw new BusinessRuleException("ESTADO_FINAL", "El pedido ya se entregó; no se puede cancelar.");
+        }
+
+        EstadoEntrega = EstadoEntrega.Cancelado;
+    }
 }

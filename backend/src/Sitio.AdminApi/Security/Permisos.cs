@@ -53,8 +53,10 @@ public static class PermisosPorRuta
         ("/api/admin/delivery-zones", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/roles", Permisos.UsuariosVer, Permisos.UsuariosEditar),
         ("/api/admin/permisos", Permisos.UsuariosVer, Permisos.UsuariosEditar),
-        // API-050: pedidos. Registrar pagos manuales (pedidos.marcar_pagado) tendrá su propia regla.
+        // API-050: pedidos. Registrar pagos manuales y entregar-y-cobrar piden pedidos.marcar_pagado (API-053/055).
         ("/api/admin/orders", Permisos.PedidosVer, Permisos.PedidosGestionar),
+        ("/api/admin/orders/{id:guid}/payments", Permisos.PedidosVer, Permisos.PedidosMarcarPagado),
+        ("/api/admin/orders/{id:guid}/deliver-and-pay", Permisos.PedidosVer, Permisos.PedidosMarcarPagado),
     ];
 
     /// <summary>¿La ruta solo pide sesión?</summary>

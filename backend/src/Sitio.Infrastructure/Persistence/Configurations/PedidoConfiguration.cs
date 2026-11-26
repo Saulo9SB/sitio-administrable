@@ -46,6 +46,7 @@ internal sealed class PedidoConfiguration : IEntityTypeConfiguration<Pedido>
         builder.Property(p => p.Id).ValueGeneratedNever();
         builder.Property(p => p.Folio).HasDefaultValueSql($"nextval('{FolioSecuencia}')").ValueGeneratedOnAdd();
         builder.Ignore(p => p.FolioTexto);
+        builder.Ignore(p => p.ReembolsoPendiente);
         builder.Property(p => p.Token).HasMaxLength(Pedido.TokenMaxLength).HasDefaultValueSql(TokenDefaultSql).ValueGeneratedOnAdd();
         builder.Property(p => p.ClienteNombre).HasMaxLength(Pedido.NombreMaxLength).IsRequired();
         builder.Property(p => p.ClienteTelefono).HasColumnType("char(10)").IsRequired();

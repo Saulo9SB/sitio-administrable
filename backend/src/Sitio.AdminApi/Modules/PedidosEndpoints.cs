@@ -34,7 +34,10 @@ public static partial class PedidosEndpoints
     public static RouteGroupBuilder MapPedidos(this RouteGroupBuilder admin)
     {
         ArgumentNullException.ThrowIfNull(admin);
-        MapLista(admin.MapGroup("/orders").WithTags("pedidos"));
+        var pedidos = admin.MapGroup("/orders").WithTags("pedidos");
+        MapLista(pedidos);
+        MapConsultas(pedidos);
+        MapAcciones(pedidos);
         return admin;
     }
 
