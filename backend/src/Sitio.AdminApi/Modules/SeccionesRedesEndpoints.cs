@@ -108,7 +108,7 @@ public static class SeccionesRedesEndpoints
         return pedida;
     }
 
-    private static async Task<SeccionResponse> RespuestaAsync(SitioDbContext db, Section s, IReadOnlyList<string> avisos, CancellationToken ct)
+    internal static async Task<SeccionResponse> RespuestaAsync(SitioDbContext db, Section s, IReadOnlyList<string> avisos, CancellationToken ct)
     {
         var imagenes = await db.SectionImages.AsNoTracking().Where(i => i.SectionId == s.Id).OrderBy(i => i.SortOrder)
             .Select(i => new SeccionImagenResponse(i.Id, i.ImageKey, i.AltText, i.Caption, i.SortOrder, i.Width, i.Height))

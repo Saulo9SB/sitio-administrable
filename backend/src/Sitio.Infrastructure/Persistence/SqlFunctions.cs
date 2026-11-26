@@ -110,6 +110,34 @@ public static class SqlFunctions
         DROP FUNCTION limitar_imagenes_producto();
         """;
 
+    /// <summary>
+    /// API-024: una sección tiene como máximo <paramref name="max"/> imágenes (RN-14), igual que
+    /// <see cref="CreateLimitarImagenesProducto"/>: bloquea la fila de la sección para que dos lotes
+    /// simultáneos no pasen los dos el conteo. Como el lote va en una transacción, se revierte completo.
+    /// </summary>
+    public static string CreateLimitarImagenesSeccion(int max) =>
+        $$"""
+        CREATE FUNCTION limitar_imagenes_seccion() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM 1 FROM section WHERE id = NEW.section_id FOR UPDATE;
+            IF (SELECT count(*) FROM section_image WHERE section_id = NEW.section_id AND id <> NEW.id) >= {{max}} THEN
+                RAISE EXCEPTION 'Una sección puede tener como máximo {{max}} imágenes.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_section_image_maximo';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_section_image_maximo BEFORE INSERT OR UPDATE OF section_id ON section_image
+            FOR EACH ROW EXECUTE FUNCTION limitar_imagenes_seccion();
+        """;
+
+    public const string DropLimitarImagenesSeccion =
+        """
+        DROP TRIGGER tg_section_image_maximo ON section_image;
+        DROP FUNCTION limitar_imagenes_seccion();
+        """;
+
     /// <summary>DB-051: una marca inactiva no se asigna a un producto (las que ya tenía se conservan).</summary>
     public const string CreateMarcaActivaEnProducto =
         """
