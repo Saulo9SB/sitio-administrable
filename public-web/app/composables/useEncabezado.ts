@@ -1,7 +1,5 @@
 import { categoriasDelMenu, type CategoriaMenu } from '../utils/menu'
 
-export type { CategoriaMenu }
-
 /**
  * PUB-038: categorías marcadas con "Mostrar en el menú", desde /api/categories. Si la ruta falla,
  * la lista queda vacía y el menú muestra solo Inicio y Productos, sin error visible.

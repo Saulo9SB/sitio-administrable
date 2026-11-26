@@ -150,6 +150,54 @@ public class InventarioTiendaApiTests(PostgreSqlFixture db) : AdminApiDbTestBase
     }
 
     [Fact]
+    public async Task Adjustment_needs_a_reason_and_cannot_go_below_reserved()
+    {
+        var (slug, producto, almacen, _) = await ProductoConAlmacenAsync("AJUSTE");
+        await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 10 });
+        await ExecCommittedAsync($"SELECT fn_aplicar_movimiento(md5('{slug}')::uuid, '{almacen}', 'reserva', 4, NULL, 'qa')");
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await PostAsync($"{Admin}/inventory/adjustments", new { productoId = producto, almacenId = almacen, cantidad = -1, motivo = "  " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await PostAsync($"{Admin}/inventory/adjustments", new { productoId = producto, almacenId = almacen, cantidad = 0, motivo = "Conteo" })).StatusCode);
+
+        var ok = await JsonAsync(await PostAsync($"{Admin}/inventory/adjustments",
+            new { productoId = producto, almacenId = almacen, cantidad = -6, motivo = "Conteo físico" }), HttpStatusCode.OK);
+        Assert.Equal(4m, ok.GetProperty("stock").GetDecimal());
+
+        var conflicto = await PostAsync($"{Admin}/inventory/adjustments", new { productoId = producto, almacenId = almacen, cantidad = -1, motivo = "Merma" });
+        Assert.Equal(HttpStatusCode.Conflict, conflicto.StatusCode);
+        Assert.Contains("ajuste_invalido", await conflicto.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Movements_are_listed_newest_first_with_filters()
+    {
+        var (_, producto, almacen, sucursal) = await ProductoConAlmacenAsync("HISTORIA");
+        await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 5, referencia = "Factura 7" });
+        await PostAsync($"{Admin}/inventory/adjustments", new { productoId = producto, almacenId = almacen, cantidad = -2, motivo = "Rotura" });
+
+        var todos = await JsonAsync(await Client.GetAsync($"{Admin}/inventory/movements?producto={producto}"), HttpStatusCode.OK);
+        Assert.Equal(2, todos.GetProperty("total").GetInt32());
+        var primero = todos.GetProperty("items")[0];
+        Assert.Equal("ajuste", primero.GetProperty("tipo").GetString());
+        Assert.Equal("Rotura", primero.GetProperty("motivo").GetString());
+        Assert.Equal(sucursal, primero.GetProperty("sucursalId").GetGuid());
+        Assert.Equal("A01", primero.GetProperty("almacenCodigo").GetString());
+        Assert.False(string.IsNullOrEmpty(primero.GetProperty("usuario").GetString()));
+
+        var entradas = await JsonAsync(await Client.GetAsync($"{Admin}/inventory/movements?producto={producto}&tipo=entrada"), HttpStatusCode.OK);
+        Assert.Equal(1, entradas.GetProperty("total").GetInt32());
+
+        var hoy = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var rango = await JsonAsync(await Client.GetAsync($"{Admin}/inventory/movements?producto={producto}&desde={hoy}&hasta={hoy}"), HttpStatusCode.OK);
+        Assert.Equal(2, rango.GetProperty("total").GetInt32());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.GetAsync($"{Admin}/inventory/movements?desde=2026-12-31&hasta=2026-01-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.GetAsync($"{Admin}/inventory/movements?tipo=robo")).StatusCode);
+    }
+
+    [Fact]
     public async Task Public_store_views_list_active_branches_and_payment_methods() => await InRollbackAsync(async sql =>
     {
         var (empresa, sucursal) = await SucursalAsync("PUBLICA");

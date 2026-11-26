@@ -1,0 +1,84 @@
+{
+  "vistas": {
+    "v_public_page": {
+      "page": "jsonb"
+    },
+    "v_public_tema": {
+      "logo_alt": "character varying",
+      "logo_clave": "character varying",
+      "updated_at": "timestamp with time zone",
+      "color_marca": "character",
+      "color_acento": "character",
+      "paleta_clave": "character varying"
+    },
+    "v_public_marca": {
+      "slug": "character varying",
+      "orden": "integer",
+      "nombre": "character varying",
+      "productos": "bigint"
+    },
+    "v_public_tienda": {
+      "tienda_abierta": "boolean",
+      "mensaje_cerrada": "character varying",
+      "whatsapp_pedidos": "character varying",
+      "umbral_pocas_existencias": "numeric"
+    },
+    "v_public_producto": {
+      "id": "uuid",
+      "sku": "character varying",
+      "slug": "character varying",
+      "marcas": "jsonb",
+      "nombre": "character varying",
+      "precio": "numeric",
+      "busqueda": "text",
+      "imagenes": "jsonb",
+      "categorias": "jsonb",
+      "disponible": "numeric",
+      "updated_at": "timestamp with time zone",
+      "descripcion": "text",
+      "published_at": "timestamp with time zone",
+      "unidad_nombre": "character varying",
+      "unidad_decimales": "smallint",
+      "descripcion_corta": "character varying",
+      "unidad_incremento": "numeric",
+      "unidad_abreviatura": "character varying",
+      "unidad_nombre_plural": "character varying",
+      "unidad_cantidad_minima": "numeric"
+    },
+    "v_public_sucursal": {
+      "id": "uuid",
+      "nombre": "character varying",
+      "horario": "character varying",
+      "mapa_url": "character varying",
+      "telefono": "character varying",
+      "direccion": "character varying",
+      "abreviatura": "character varying",
+      "codigo_postal": "character"
+    },
+    "v_public_categoria": {
+      "slug": "character varying",
+      "orden": "integer",
+      "nombre": "character varying",
+      "productos": "bigint",
+      "mostrar_en_menu": "boolean"
+    },
+    "v_public_metodo_pago": {
+      "clave": "character varying",
+      "orden": "integer",
+      "nombre": "character varying",
+      "vencimiento_minutos": "integer"
+    },
+    "v_public_disponibilidad": {
+      "disponible": "numeric",
+      "producto_id": "uuid",
+      "sucursal_id": "uuid"
+    },
+    "v_public_aviso_privacidad": {
+      "texto": "text",
+      "updated_at": "timestamp with time zone"
+    }
+  },
+  "funciones": {
+    "fn_public_productos": "TABLE(slug text, nombre text, descripcion_corta text, precio numeric, unidad_abreviatura text, unidad_decimales integer, unidad_cantidad_minima numeric, unidad_incremento numeric, disponible numeric, imagen jsonb, categorias jsonb, marcas jsonb, total bigint)"
+  }
+}

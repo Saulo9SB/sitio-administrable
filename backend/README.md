@@ -318,7 +318,7 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
-## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-041, API-042, API-045, API-047, API-048, API-067, API-068, API-070)
+## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-041 a API-045, API-047, API-048, API-067, API-068, API-070)
 
 Todos van bajo `/api/admin`.
 
@@ -350,6 +350,8 @@ Todos van bajo `/api/admin`.
 | `/almacenes/{id}` | PUT (renombrar), POST `/desactivar`, POST `/activar` | El A01 no se desactiva con la sucursal activa (409 `almacen_principal`). Con existencias o apartados → 409 `almacen_con_existencias` |
 | `/inventory` | GET `?producto=&almacen=` | Existencias con stock, reservado, disponible, mínimo y si está bajo el mínimo. El filtro de sucursal (SEC-009) muestra solo los almacenes de la sucursal del usuario |
 | `/inventory/entries` | POST `{ productoId, almacenId, cantidad, referencia }` | Entrada de mercancía con `fn_aplicar_movimiento` (registra el movimiento). Cantidad ≤ 0 o con más decimales de los que permite la unidad → 400. Almacén de otra sucursal o inactivo → 403 |
+| `/inventory/adjustments` | POST `{ productoId, almacenId, cantidad, motivo }` | Ajuste ± con motivo obligatorio (400 sin motivo o con cantidad 0). Si dejaría el físico bajo lo apartado o en negativo → 409 `ajuste_invalido` |
+| `/inventory/movements` | GET `?producto=&desde=&hasta=&tipo=&pagina=&tamano=` | Historial paginado, más reciente primero, con sucursal, almacén, cantidad, motivo, usuario y fecha. `desde`/`hasta` son fechas (`hasta` incluye todo el día, en UTC). `desde` posterior a `hasta` o tipo desconocido → 400 |
 | `/inventory/{producto}/{almacen}/minimum` | PUT `{ minimo }` | Existencia mínima por almacén (crea la existencia en 0 si no existía). Negativo → 400 |
 | `/inventory/alerts` | GET | Productos de la sucursal con mínimo > 0 y disponible ≤ mínimo |
 | `/catalogos/sat/regimen-fiscal`, `/catalogos/sat/uso-cfdi` | GET `?tipoPersona=` (y `&regimen=` para el uso) | Listas dependientes para la pantalla de empresa |
@@ -481,6 +483,8 @@ Volverlo obligatorio para el Administrador es SEC-006.
 - **HSTS:** `max-age` de 1 año, con subdominios, en todos los entornos salvo Development. ASP.NET no lo envía a `localhost`; por eso las pruebas usan el host `admin-api.test`.
 
 ## Pruebas
+
+- **Contrato con el sitio público (QA-009).** `ContratoVistasPublicasTests` compara las columnas y tipos de cada `v_public_*` y la firma de cada `fn_public_*` con `public-web/server/contrato-bd.json`. Si una migración renombra o cambia una columna, CI falla. Tras un cambio intencional, regenera el archivo con `SITIO_ACTUALIZAR_CONTRATO=1 dotnet test --filter ContratoVistasPublicas` y ajusta el sitio.
 
 | Proyecto | Tipo | Requiere BD |
 |---|---|---|
