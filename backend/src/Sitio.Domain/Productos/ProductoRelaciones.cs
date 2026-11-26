@@ -73,6 +73,9 @@ public sealed class ProductoCategoria
     public Guid CategoriaId { get; private set; }
 
     public bool EsPrincipal { get; private set; }
+
+    /// <summary>API-033: cambiar la principal se hace en dos pasos (el índice único no admite dos).</summary>
+    public void MarcarPrincipal(bool principal) => EsPrincipal = principal;
 }
 
 /// <summary>
@@ -94,4 +97,7 @@ public sealed class ProductoMarca
 
     /// <summary>Posición (1, 2, 3…), única por producto.</summary>
     public int Orden { get; private set; }
+
+    /// <summary>API-033: el orden de la lista recibida (la primera es la de la tarjeta).</summary>
+    public void CambiarOrden(int orden) => Orden = orden;
 }

@@ -46,6 +46,33 @@ public static class Texto
     }
 }
 
+/// <summary>
+/// API-033 (RN-PR06): código de barras EAN-8, UPC-A (12) o EAN-13 con dígito verificador GS1 válido.
+/// </summary>
+public static class CodigoDeBarras
+{
+    /// <summary>
+    /// Solo dígitos, 8, 12 o 13, y el último es el verificador: de derecha a izquierda (sin el
+    /// verificador) los dígitos pesan 3, 1, 3, 1…; el verificador es (10 − suma mod 10) mod 10.
+    /// </summary>
+    public static bool EsValido(string? codigo)
+    {
+        if (codigo is null || codigo.Length is not (8 or 12 or 13) || !codigo.All(char.IsAsciiDigit))
+        {
+            return false;
+        }
+
+        var suma = 0;
+        for (var i = codigo.Length - 2; i >= 0; i--)
+        {
+            var peso = (codigo.Length - 2 - i) % 2 == 0 ? 3 : 1;
+            suma += (codigo[i] - '0') * peso;
+        }
+
+        return (10 - (suma % 10)) % 10 == codigo[^1] - '0';
+    }
+}
+
 /// <summary>CLABE interbancaria de 18 dígitos (Banxico).</summary>
 public static class Clabe
 {

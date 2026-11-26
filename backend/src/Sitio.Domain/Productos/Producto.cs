@@ -62,4 +62,37 @@ public sealed class Producto : AuditableEntity
     public bool VenderEnLinea { get; private set; }
 
     public DateTime? PublishedAt { get; private set; }
+
+    /// <summary>
+    /// API-033: datos ya limpios y validados. No cambia el estado: si el producto está publicado,
+    /// el endpoint revisa antes que siga completo (RN-PR04).
+    /// </summary>
+    public void Editar(string nombre, string slug, string? codigoBarras, string? descripcionCorta, string? descripcion,
+        decimal? precio, string? claveProdServ, Guid? unidadMedidaId, string? objetoImpuesto, decimal? tasaIva, bool venderEnLinea)
+    {
+        Nombre = nombre;
+        Slug = slug;
+        CodigoBarras = codigoBarras;
+        DescripcionCorta = descripcionCorta;
+        Descripcion = descripcion;
+        Precio = precio;
+        ClaveProdServ = claveProdServ;
+        UnidadMedidaId = unidadMedidaId;
+        ObjetoImpuesto = objetoImpuesto;
+        TasaIva = tasaIva;
+        VenderEnLinea = venderEnLinea;
+    }
+
+    /// <summary>
+    /// API-034/API-035: pasa a publicado (el endpoint ya revisó que esté completo). La fecha de la
+    /// primera publicación se conserva al reactivar.
+    /// </summary>
+    public void Publicar(DateTime ahoraUtc)
+    {
+        Estado = EstadoProducto.Publicado;
+        PublishedAt ??= ahoraUtc;
+    }
+
+    /// <summary>API-035: deja de verse y venderse; los pedidos anteriores no cambian.</summary>
+    public void Desactivar() => Estado = EstadoProducto.Inactivo;
 }

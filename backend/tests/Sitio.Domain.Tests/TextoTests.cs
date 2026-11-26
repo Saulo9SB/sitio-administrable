@@ -28,4 +28,17 @@ public class TextoTests
     [InlineData("03218000011835971A", false)]   // letra
     [InlineData(null, false)]
     public void Clabe_checks_length_and_control_digit(string? clabe, bool esperado) => Assert.Equal(esperado, Clabe.EsValida(clabe));
+
+    [Theory]
+    [InlineData("7501234567893", true)]   // EAN-13
+    [InlineData("4006381333931", true)]   // EAN-13
+    [InlineData("036000291452", true)]    // UPC-A
+    [InlineData("96385074", true)]        // EAN-8
+    [InlineData("7501234567890", false)]  // EAN-13 con verificador incorrecto
+    [InlineData("036000291453", false)]   // UPC-A con verificador incorrecto
+    [InlineData("96385075", false)]       // EAN-8 con verificador incorrecto
+    [InlineData("75012345678", false)]    // 11 dígitos
+    [InlineData("750123456789A", false)]  // letra
+    [InlineData(null, false)]
+    public void Barcode_checks_format_and_check_digit(string? codigo, bool esperado) => Assert.Equal(esperado, CodigoDeBarras.EsValido(codigo));
 }
