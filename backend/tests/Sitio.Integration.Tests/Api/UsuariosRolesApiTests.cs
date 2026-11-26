@@ -26,7 +26,7 @@ public class UsuariosRolesApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db
         var empresa = await JsonAsync(await PostAsync($"{Admin}/empresas", new
         {
             abreviatura = "U" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(), razonSocial = "EMPRESA USUARIOS", tipoPersona = "moral",
-            rfc = letras + "150312AB1", regimenFiscal = "601", regimenCapitalId = capital, usoCfdi = "G03", codigoPostalFiscal = "37000",
+            rfc = letras + FechaHomoclaveRfc(), regimenFiscal = "601", regimenCapitalId = capital, usoCfdi = "G03", codigoPostalFiscal = "37000",
         }), HttpStatusCode.Created);
         return (await JsonAsync(await PostAsync($"{Admin}/empresas/{empresa.GetProperty("id").GetGuid()}/sucursales", new { abreviatura = "CENTRO", nombre = "Centro" }), HttpStatusCode.Created))
             .GetProperty("id").GetGuid();

@@ -17,7 +17,7 @@ public class Lote2ApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db)
     private async Task<Guid> EmpresaAsync()
     {
         var abreviatura = "Z" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
-        var rfc = LetrasAleatorias(3) + "150312AB1";
+        var rfc = LetrasAleatorias(3) + FechaHomoclaveRfc();
         var capital = (await JsonAsync(await Client.GetAsync($"{Admin}/catalogos/regimen-capital"), HttpStatusCode.OK)).EnumerateArray().First().GetProperty("id").GetGuid();
         var json = await JsonAsync(await PostAsync($"{Admin}/empresas", new
         {

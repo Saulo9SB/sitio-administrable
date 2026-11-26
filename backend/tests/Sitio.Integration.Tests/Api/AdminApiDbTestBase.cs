@@ -107,6 +107,13 @@ public abstract class AdminApiDbTestBase(PostgreSqlFixture db) : SchemaTestBase(
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Fecha y homoclave aleatorias para RFC de prueba: con solo 3 letras al azar y fecha fija, las
+    /// empresas que crean todas las clases de la colección llegaban a repetir RFC (409 rfc_duplicado).
+    /// </summary>
+    protected static string FechaHomoclaveRfc() =>
+        new DateTime(1960, 1, 1).AddDays(Random.Shared.Next(0, 23_000)).ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "AB1";
+
     protected static string Unico(string prefijo) => $"{prefijo} {Guid.NewGuid().ToString("N")[..8]}";
 
     protected static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode esperado)

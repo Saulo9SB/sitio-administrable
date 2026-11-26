@@ -16,7 +16,7 @@ public class EmpresasContenidoApiTests(PostgreSqlFixture db) : AdminApiDbTestBas
     private static string Rfc(int longitud)
     {
         var letras = LetrasAleatorias(longitud - 9);
-        return letras + "150312AB1";
+        return letras + FechaHomoclaveRfc();
     }
 
     private static string Abrev() => "E" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();

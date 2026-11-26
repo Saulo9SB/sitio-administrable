@@ -18,7 +18,7 @@ public class InventarioTiendaApiTests(PostgreSqlFixture db) : AdminApiDbTestBase
         var empresa = await JsonAsync(await PostAsync($"{Admin}/empresas", new
         {
             abreviatura = "I" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(), razonSocial = "EMPRESA INVENTARIO", tipoPersona = "moral",
-            rfc = letras + "150312AB1", regimenFiscal = "601", regimenCapitalId = capital, usoCfdi = "G03", codigoPostalFiscal = "37000",
+            rfc = letras + FechaHomoclaveRfc(), regimenFiscal = "601", regimenCapitalId = capital, usoCfdi = "G03", codigoPostalFiscal = "37000",
         }), HttpStatusCode.Created);
         var id = empresa.GetProperty("id").GetGuid();
         var sucursal = await JsonAsync(await PostAsync($"{Admin}/empresas/{id}/sucursales", new { abreviatura, nombre = abreviatura + " " + Guid.NewGuid().ToString("N")[..4] }), HttpStatusCode.Created);

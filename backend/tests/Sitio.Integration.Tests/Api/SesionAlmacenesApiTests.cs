@@ -129,7 +129,7 @@ public class SesionAlmacenesApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(
     private async Task<Guid> SucursalAsync()
     {
         var capital = (await JsonAsync(await Client.GetAsync($"{Admin}/catalogos/regimen-capital"), HttpStatusCode.OK)).EnumerateArray().First().GetProperty("id").GetGuid();
-        var rfc = LetrasAleatorias(3) + "150312AB1";
+        var rfc = LetrasAleatorias(3) + FechaHomoclaveRfc();
         var empresa = await JsonAsync(await PostAsync($"{Admin}/empresas", new
         {
             abreviatura = "A" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(), razonSocial = "EMPRESA ALMACENES", tipoPersona = "moral",
