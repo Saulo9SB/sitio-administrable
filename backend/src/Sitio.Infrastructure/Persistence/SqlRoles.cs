@@ -419,4 +419,28 @@ public static class SqlRoles
 
     public const string DropVistasPublicasCatalogo =
         "DROP VIEW v_public_tienda; DROP VIEW v_public_categoria; DROP VIEW v_public_producto;";
+
+    /// <summary>DB-044: lista blanca y aislamiento de funciones públicas de pedidos.</summary>
+    public const string HardeningPedidosSql =
+        $$"""
+        ALTER FUNCTION fn_crear_pedido(jsonb) SET search_path FROM CURRENT;
+        ALTER FUNCTION fn_consultar_pedido_token(text) SET search_path FROM CURRENT;
+        ALTER FUNCTION fn_reintentar_pago(text) SET search_path FROM CURRENT;
+        ALTER FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb) SET search_path FROM CURRENT;
+
+        REVOKE EXECUTE ON FUNCTION fn_crear_pedido(jsonb) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_consultar_pedido_token(text) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_reintentar_pago(text) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_aplicar_movimiento(uuid,uuid,text,numeric,text,text,uuid) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_convertir_reserva_venta(uuid,text) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_liberar_reserva(uuid,text) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION fn_expirar_pedidos() FROM PUBLIC;
+
+        GRANT EXECUTE ON FUNCTION fn_crear_pedido(jsonb) TO {{AdminApi}}, {{Public}};
+        GRANT EXECUTE ON FUNCTION fn_consultar_pedido_token(text) TO {{AdminApi}}, {{Public}};
+        GRANT EXECUTE ON FUNCTION fn_reintentar_pago(text) TO {{AdminApi}}, {{Public}};
+        GRANT EXECUTE ON FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb) TO {{AdminApi}};
+        GRANT EXECUTE ON FUNCTION fn_expirar_pedidos() TO {{Cron}};
+        """;
 }

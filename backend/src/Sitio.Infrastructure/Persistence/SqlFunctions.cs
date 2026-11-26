@@ -727,4 +727,332 @@ public static class SqlFunctions
         DROP INDEX ix_producto_sku_trgm;
         DROP INDEX ix_producto_nombre_trgm;
         """;
+
+    /// <summary>
+    /// DB-035 a DB-039: única puerta pública para crear pedidos. Todo el bloque valida, reserva,
+    /// liga/crea clientes fiscales y genera el pedido en una sola transacción: cualquier excepción
+    /// revierte reservas, líneas, folio y cliente creado.
+    /// </summary>
+    public const string CreateFnCrearPedido =
+        $$"""
+        CREATE FUNCTION fn_crear_pedido(p_json jsonb)
+        RETURNS TABLE(folio bigint, token text, total numeric)
+        LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT
+        AS $$
+        DECLARE
+            v_sucursal_id uuid := nullif(p_json->>'sucursal', '')::uuid;
+            v_entrega text := lower(nullif(btrim(p_json->>'entrega'), ''));
+            v_zona_id uuid := nullif(p_json->>'zona', '')::uuid;
+            v_metodo text := lower(nullif(btrim(p_json->>'metodo'), ''));
+            v_nombre text := nullif(btrim(p_json->>'nombre'), '');
+            v_telefono text := regexp_replace(coalesce(p_json->>'telefono', ''), '[^0-9]', '', 'g');
+            v_correo text := nullif(lower(btrim(p_json->>'correo')), '');
+            v_notas text := nullif(btrim(p_json->>'notas'), '');
+            v_requiere_factura boolean := coalesce((p_json->>'factura')::boolean, false);
+            v_direccion jsonb := p_json->'direccion';
+            v_factura jsonb := p_json->'datosFactura';
+            v_lineas jsonb := p_json->'lineas';
+            v_pedido_id uuid := gen_random_uuid();
+            v_cliente_id uuid;
+            v_subtotal numeric(12,2) := 0;
+            v_envio numeric(12,2) := 0;
+            v_total numeric(12,2);
+            v_folio bigint;
+            v_token text;
+            v_expires_at timestamptz;
+            v_linea_id uuid;
+            v_producto record;
+            v_almacen record;
+            v_unidad record;
+            v_cantidad numeric;
+            v_producto_id uuid;
+            v_disponible numeric;
+            v_pendiente numeric;
+            v_costo numeric(12,2);
+            v_minimo_zona numeric(12,2);
+            v_rfc text;
+            v_tipo_persona text;
+        BEGIN
+            IF v_sucursal_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM sucursal s WHERE s.id = v_sucursal_id AND s.activa
+            ) THEN
+                RAISE EXCEPTION 'La sucursal está inactiva o no existe.' USING ERRCODE='check_violation', CONSTRAINT='sucursal_inactiva';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM store_settings s WHERE s.id=1 AND s.tienda_abierta) THEN
+                RAISE EXCEPTION 'La tienda está cerrada.' USING ERRCODE='check_violation', CONSTRAINT='tienda_cerrada';
+            END IF;
+            IF v_metodo IS NULL OR NOT EXISTS (
+                SELECT 1 FROM metodo_pago m WHERE m.clave=v_metodo AND m.activo
+            ) THEN
+                RAISE EXCEPTION 'El método de pago está inactivo.' USING ERRCODE='check_violation', CONSTRAINT='metodo_inactivo';
+            END IF;
+            IF v_nombre IS NULL OR char_length(v_nombre)>150 THEN
+                RAISE EXCEPTION 'El nombre del cliente no es válido.' USING ERRCODE='check_violation', CONSTRAINT='cliente_nombre_invalido';
+            END IF;
+            IF v_telefono !~ '^[0-9]{10}$' THEN
+                RAISE EXCEPTION 'El teléfono no es válido.' USING ERRCODE='check_violation', CONSTRAINT='cliente_telefono_invalido';
+            END IF;
+            IF v_correo IS NOT NULL AND v_correo !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' THEN
+                RAISE EXCEPTION 'El correo no es válido.' USING ERRCODE='check_violation', CONSTRAINT='cliente_correo_invalido';
+            END IF;
+            IF v_entrega NOT IN ('recoger','domicilio') THEN
+                RAISE EXCEPTION 'La forma de entrega no es válida.' USING ERRCODE='check_violation', CONSTRAINT='entrega_invalida';
+            END IF;
+            IF v_lineas IS NULL OR jsonb_typeof(v_lineas)<> 'array' OR jsonb_array_length(v_lineas)=0 THEN
+                RAISE EXCEPTION 'El pedido no tiene líneas.' USING ERRCODE='check_violation', CONSTRAINT='lineas_vacias';
+            END IF;
+
+            IF v_entrega='domicilio' THEN
+                IF v_zona_id IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM zona_entrega z WHERE z.id=v_zona_id AND z.sucursal_id=v_sucursal_id AND z.activa
+                ) THEN
+                    RAISE EXCEPTION 'La zona no pertenece a la sucursal.' USING ERRCODE='check_violation', CONSTRAINT='zona_sucursal';
+                END IF;
+                IF v_direccion IS NULL THEN
+                    RAISE EXCEPTION 'Falta la dirección de entrega.' USING ERRCODE='check_violation', CONSTRAINT='direccion_invalida';
+                END IF;
+                SELECT z.costo,z.minimo_compra INTO v_envio,v_minimo_zona FROM zona_entrega z WHERE z.id=v_zona_id;
+            ELSE
+                v_envio:=0; v_minimo_zona:=0;
+            END IF;
+
+            IF v_metodo='efectivo_domicilio' AND v_entrega<> 'domicilio' THEN
+                RAISE EXCEPTION 'Efectivo a domicilio solo se permite con entrega a domicilio.' USING ERRCODE='check_violation', CONSTRAINT='metodo_entrega';
+            END IF;
+
+            FOR v_producto IN
+                SELECT l.value AS raw FROM jsonb_array_elements(v_lineas) l(value)
+            LOOP
+                v_producto_id:=nullif(v_producto.raw->>'producto','')::uuid;
+                v_cantidad:=(v_producto.raw->>'cantidad')::numeric;
+                SELECT p INTO v_producto FROM producto p WHERE p.id=v_producto_id AND p.estado='publicado' AND p.vender_en_linea;
+                IF NOT FOUND THEN
+                    RAISE EXCEPTION 'El producto no está publicado.' USING ERRCODE='check_violation', CONSTRAINT='producto_no_publicado';
+                END IF;
+                IF v_cantidad IS NULL OR v_cantidad<=0 THEN
+                    RAISE EXCEPTION 'Cantidad inválida para el producto %.', v_producto.nombre USING ERRCODE='check_violation', CONSTRAINT='cantidad_invalida';
+                END IF;
+                SELECT u INTO v_unidad FROM unidad_medida u WHERE u.id=v_producto.unidad_medida_id AND u.activa;
+                IF NOT FOUND THEN
+                    RAISE EXCEPTION 'La unidad de venta no está activa.' USING ERRCODE='check_violation', CONSTRAINT='unidad_inactiva';
+                END IF;
+                IF v_cantidad < v_unidad.cantidad_minima
+                   OR round(v_cantidad,v_unidad.decimales)<>v_cantidad
+                   OR mod(v_cantidad-v_unidad.cantidad_minima,v_unidad.incremento)<>0 THEN
+                    RAISE EXCEPTION 'Cantidad fuera del mínimo o incremento permitidos.' USING ERRCODE='check_violation', CONSTRAINT='cantidad_paso_invalido';
+                END IF;
+                v_subtotal:=v_subtotal+round(v_producto.precio*v_cantidad,2);
+            END LOOP;
+            IF v_subtotal<v_minimo_zona THEN
+                RAISE EXCEPTION 'La compra mínima de la zona no se alcanzó.' USING ERRCODE='check_violation', CONSTRAINT='MINIMO_NO_ALCANZADO';
+            END IF;
+            v_total:=v_subtotal+v_envio;
+
+            IF v_requiere_factura THEN
+                IF v_factura IS NULL THEN RAISE EXCEPTION 'Faltan datos fiscales.' USING ERRCODE='check_violation', CONSTRAINT='datos_factura'; END IF;
+                v_rfc:=upper(regexp_replace(coalesce(v_factura->>'rfc',''),'[^A-ZÑ&0-9]','','g'));
+                IF v_rfc !~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$' OR v_rfc='XAXX010101000' THEN
+                    RAISE EXCEPTION 'RFC inválido.' USING ERRCODE='check_violation', CONSTRAINT='RFC_INVALIDO';
+                END IF;
+                v_tipo_persona:=CASE WHEN char_length(v_rfc)=12 THEN 'moral' ELSE 'fisica' END;
+
+                SELECT c.id INTO v_cliente_id FROM cliente c WHERE c.telefono=v_telefono;
+                IF v_cliente_id IS NULL THEN
+                    SELECT c.id INTO v_cliente_id FROM cliente c WHERE c.rfc=v_rfc;
+                    IF v_cliente_id IS NULL THEN
+                        SELECT id INTO v_cliente_id FROM tipo_venta WHERE clave='CONT' AND activo LIMIT 1;
+                        INSERT INTO cliente (id,telefono,nombre,es_generico,tipo_venta_id,tipo_persona,rfc,razon_social,regimen_fiscal,uso_cfdi,codigo_postal,activo,datos_por_revisar,created_at,updated_at,updated_by)
+                        VALUES (gen_random_uuid(),v_telefono,v_nombre,false,v_cliente_id,v_tipo_persona,v_rfc,upper(v_factura->>'razonSocial'),
+                                nullif(v_factura->>'regimenFiscal',''),nullif(v_factura->>'usoCfdi',''),v_factura->>'codigoPostal',true,true,now(),now(),'publico')
+                        RETURNING cliente.id INTO v_cliente_id;
+                    ELSE
+                        INSERT INTO cliente_contacto (id,cliente_id,nombre,telefono,correo,recibe_facturas,es_principal,estado,activo,created_at,updated_at,updated_by)
+                        VALUES (gen_random_uuid(),v_cliente_id,v_nombre,v_telefono,v_correo,false,false,'pendiente',true,now(),now(),'publico');
+                    END IF;
+                END IF;
+            END IF;
+
+            SELECT mp.vencimiento_minutos INTO v_costo FROM metodo_pago mp WHERE mp.clave=v_metodo;
+            IF v_costo IS NULL THEN v_expires_at:=NULL;
+            ELSE v_expires_at:=now()+(v_costo||' minutes')::interval;
+            END IF;
+
+            IF (SELECT count(*) FROM pedido p WHERE p.cliente_telefono=v_telefono AND p.created_at>=now()-interval '1 hour')>=5 THEN
+                RAISE EXCEPTION 'Se excedió el límite de pedidos por teléfono.' USING ERRCODE='check_violation', CONSTRAINT='LIMITE_TELEFONO';
+            END IF;
+
+            INSERT INTO pedido (id,folio,token,sucursal_id,cliente_id,cliente_nombre,cliente_telefono,cliente_correo,notas,tipo_entrega,zona_entrega_id,direccion_entrega,metodo_pago,estado_pago,estado_entrega,requiere_factura,datos_factura,subtotal,envio,total,expires_at,created_at,updated_at,updated_by)
+            VALUES (v_pedido_id,nextval('pedido_folio_seq'),translate(encode(gen_random_bytes(24),'base64'),'+/','-_'),v_sucursal_id,v_cliente_id,v_nombre,v_telefono,v_correo,v_notas,v_entrega,v_zona_id,v_direccion,v_metodo,'pendiente','nuevo',v_requiere_factura,v_factura,v_subtotal,v_envio,v_total,v_expires_at,now(),now(),'publico')
+            RETURNING pedido.folio,pedido.token INTO v_folio,v_token;
+
+            FOR v_producto IN
+                SELECT l.value AS raw FROM jsonb_array_elements(v_lineas) l(value)
+            LOOP
+                v_producto_id:=nullif(v_producto.raw->>'producto','')::uuid;
+                v_cantidad:=(v_producto.raw->>'cantidad')::numeric;
+                SELECT p.*,u.abreviatura,u.clave AS unidad_clave,u.decimales,u.cantidad_minima,u.incremento INTO v_producto
+                FROM producto p JOIN unidad_medida u ON u.id=p.unidad_medida_id WHERE p.id=v_producto_id;
+
+                v_linea_id:=gen_random_uuid();
+                INSERT INTO linea_pedido (id,pedido_id,producto_id,nombre,sku,unidad,clave_prod_serv,precio_unitario,cantidad,subtotal)
+                VALUES (v_linea_id,v_pedido_id,v_producto_id,v_producto.nombre,v_producto.sku,coalesce(v_producto.unidad_clave,v_producto.abreviatura),v_producto.clave_prod_serv,v_producto.precio,v_cantidad,round(v_producto.precio*v_cantidad,2));
+
+                v_pendiente:=v_cantidad;
+                FOR v_almacen IN
+                    SELECT a.id,e.stock-e.reservado AS disponible
+                    FROM almacen a JOIN existencia e ON e.almacen_id=a.id
+                    WHERE a.sucursal_id=v_sucursal_id AND a.activo AND e.producto_id=v_producto_id
+                    ORDER BY a.es_principal DESC, a.codigo ASC
+                    FOR UPDATE OF e
+                LOOP
+                    IF v_pendiente<=0 THEN EXIT; END IF;
+                    IF v_almacen.disponible>0 THEN
+                        v_costo:=least(v_pendiente,v_almacen.disponible);
+                        PERFORM fn_aplicar_movimiento(v_producto_id,v_almacen.id,'reserva',v_costo,'Reserva de pedido',v_telefono,v_pedido_id);
+                        INSERT INTO linea_suministro (id,linea_id,almacen_id,cantidad)
+                        VALUES (gen_random_uuid(),v_linea_id,v_almacen.id,v_costo);
+                        v_pendiente:=v_pendiente-v_costo;
+                    END IF;
+                END LOOP;
+                IF v_pendiente>0 THEN
+                    RAISE EXCEPTION 'Disponible insuficiente para el producto %: faltan %.', v_producto.nombre,v_pendiente
+                        USING ERRCODE='check_violation', CONSTRAINT='STOCK_INSUFICIENTE';
+                END IF;
+            END LOOP;
+
+            RETURN QUERY SELECT v_folio,v_token,v_total;
+        END;
+        $$;
+
+        REVOKE ALL ON FUNCTION fn_crear_pedido(jsonb) FROM PUBLIC;
+        """;
+
+    public const string DropFnCrearPedido = "DROP FUNCTION fn_crear_pedido(jsonb);";
+
+    /// <summary>DB-040: seguimiento público sin datos personales completos.</summary>
+    public const string CreateFnConsultarPedidoToken =
+        $$"""
+        CREATE FUNCTION fn_consultar_pedido_token(p_token text)
+        RETURNS TABLE(folio bigint, created_at timestamptz, lineas jsonb, subtotal numeric, envio numeric,
+                      total numeric, tipo_entrega text, estado_pago text, estado_entrega text, instrucciones jsonb)
+        LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT
+        AS $$
+            SELECT p.folio,p.created_at,
+                   (SELECT jsonb_agg(jsonb_build_object('nombre',l.nombre,'sku',l.sku,'unidad',l.unidad,
+                                                        'precio',l.precio_unitario,'cantidad',l.cantidad,'subtotal',l.subtotal)
+                                     ORDER BY l.nombre)
+                    FROM linea_pedido l WHERE l.pedido_id=p.id),
+                   p.subtotal,p.envio,p.total,p.tipo_entrega,p.estado_pago,p.estado_entrega,
+                   jsonb_build_object('metodo',p.metodo_pago,'direccion',CASE WHEN p.tipo_entrega='domicilio' THEN p.direccion_entrega ELSE NULL END)
+            FROM pedido p
+            WHERE p.token=p_token AND char_length(p_token)>=32;
+        $$;
+        REVOKE ALL ON FUNCTION fn_consultar_pedido_token(text) FROM PUBLIC;
+        """;
+
+    public const string DropFnConsultarPedidoToken = "DROP FUNCTION fn_consultar_pedido_token(text);";
+
+    /// <summary>DB-045: autoridad de inventario para convertir o liberar reservas una sola vez.</summary>
+    public const string CreateFuncionesReservaPedido =
+        """
+        CREATE FUNCTION fn_convertir_reserva_venta(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v pedido; v_suministro record;
+        BEGIN
+            SELECT * INTO v FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF v.estado_pago='pagado' OR v.estado_pago='pagado_tras_vencimiento' THEN RETURN 'ya_convertido'; END IF;
+            FOR v_suministro IN
+                SELECT s.almacen_id,l.producto_id,s.cantidad FROM linea_suministro s JOIN linea_pedido l ON l.id=s.linea_id WHERE l.pedido_id=p_pedido_id
+                ORDER BY l.producto_id,s.almacen_id
+                FOR UPDATE OF s
+            LOOP
+                PERFORM fn_aplicar_movimiento(v_suministro.producto_id,v_suministro.almacen_id,'entrega',v_suministro.cantidad,'Conversión de reserva a venta',p_usuario,p_pedido_id);
+            END LOOP;
+            RETURN 'convertido';
+        END; $$;
+
+        CREATE FUNCTION fn_liberar_reserva(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v pedido; v_suministro record;
+        BEGIN
+            SELECT * INTO v FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF v.estado_pago='vencido' OR v.estado_pago='reembolsado' THEN RETURN 'ya_liberado'; END IF;
+            FOR v_suministro IN
+                SELECT s.almacen_id,l.producto_id,s.cantidad FROM linea_suministro s JOIN linea_pedido l ON l.id=s.linea_id WHERE l.pedido_id=p_pedido_id
+                ORDER BY l.producto_id,s.almacen_id
+                FOR UPDATE OF s
+            LOOP
+                PERFORM fn_aplicar_movimiento(v_suministro.producto_id,v_suministro.almacen_id,'liberacion',v_suministro.cantidad,'Liberación de reserva vencida',p_usuario,p_pedido_id);
+            END LOOP;
+            RETURN 'liberado';
+        END; $$;
+
+        REVOKE ALL ON FUNCTION fn_convertir_reserva_venta(uuid,text) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION fn_liberar_reserva(uuid,text) FROM PUBLIC;
+        """;
+
+    public const string DropFuncionesReservaPedido =
+        "DROP FUNCTION fn_liberar_reserva(uuid,text); DROP FUNCTION fn_convertir_reserva_venta(uuid,text);";
+
+    /// <summary>DB-043: vencimiento concurrente seguro con SKIP LOCKED y liberación exacta.</summary>
+    public const string CreateFnExpirarPedidos =
+        """
+        CREATE FUNCTION fn_expirar_pedidos()
+        RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        DECLARE v_pedido record; v_count bigint:=0;
+        BEGIN
+            FOR v_pedido IN
+                SELECT id FROM pedido
+                WHERE estado_pago='pendiente' AND expires_at IS NOT NULL AND expires_at<now()
+                ORDER BY id FOR UPDATE SKIP LOCKED
+            LOOP
+                IF fn_liberar_reserva(v_pedido.id,'cron')='liberado' THEN
+                    UPDATE pedido SET estado_pago='vencido',updated_at=now(),updated_by='cron' WHERE id=v_pedido.id;
+                    v_count:=v_count+1;
+                END IF;
+            END LOOP;
+            RETURN v_count;
+        END; $$;
+        REVOKE ALL ON FUNCTION fn_expirar_pedidos() FROM PUBLIC;
+        """;
+
+    public const string DropFnExpirarPedidos = "DROP FUNCTION fn_expirar_pedidos();";
+
+    /// <summary>DB-041: registro idempotente de pagos Mercado Pago.</summary>
+    public const string CreateFnRegistrarPagoMp =
+        """
+        CREATE FUNCTION fn_registrar_pago_mp(p_provider_payment_id text,p_pedido_id uuid,p_monto numeric,
+                                             p_estado text,p_raw jsonb)
+        RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        DECLARE v pedido; v_pago_id uuid; v_resultado text;
+        BEGIN
+            SELECT id INTO v_pago_id FROM pago WHERE proveedor='mercado_pago' AND proveedor_pago_id=p_provider_payment_id;
+            IF FOUND THEN RETURN 'duplicado'; END IF;
+            SELECT * INTO v FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RAISE EXCEPTION 'Pedido no encontrado.' USING ERRCODE='foreign_key_violation'; END IF;
+
+            v_resultado:=CASE WHEN p_estado='approved' AND p_monto=v.total THEN 'aprobado'
+                              WHEN p_estado='approved' THEN 'monto_no_coincide'
+                              ELSE 'rechazado' END;
+            INSERT INTO pago(id,pedido_id,metodo,proveedor,proveedor_pago_id,estado,monto,raw,usuario,created_at)
+            VALUES (gen_random_uuid(),p_pedido_id,v.metodo_pago,'mercado_pago',p_provider_payment_id,
+                    CASE WHEN v_resultado='rechazado' THEN 'rechazado' ELSE 'aprobado' END,p_monto,p_raw,'publico',now());
+
+            IF v_resultado='aprobado' AND v.estado_pago='pendiente' THEN
+                IF v.expires_at IS NOT NULL AND v.expires_at<now() THEN
+                    UPDATE pedido SET estado_pago='pagado_tras_vencimiento',paid_at=now(),updated_at=now(),updated_by='mercado_pago' WHERE id=p_pedido_id;
+                    PERFORM fn_convertir_reserva_venta(p_pedido_id,'mercado_pago');
+                ELSE
+                    UPDATE pedido SET estado_pago='pagado',paid_at=now(),updated_at=now(),updated_by='mercado_pago' WHERE id=p_pedido_id;
+                    PERFORM fn_convertir_reserva_venta(p_pedido_id,'mercado_pago');
+                END IF;
+            END IF;
+            RETURN v_resultado;
+        END; $$;
+        REVOKE ALL ON FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb) FROM PUBLIC;
+        """;
+
+    public const string DropFnRegistrarPagoMp = "DROP FUNCTION fn_registrar_pago_mp(text,uuid,numeric,text,jsonb);";
 }

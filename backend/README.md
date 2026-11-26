@@ -134,7 +134,7 @@ Toda entidad que herede de `AuditableEntity` (Domain/Common) tiene:
 
 ### Pedidos (DB-029)
 
-`pedido` guarda cada pedido de la tienda. Lo crea `fn_crear_pedido` (DB-035 a DB-039); el admin lee y cambia sus estados.
+`pedido` guarda cada pedido de la tienda. Lo crea `fn_crear_pedido` (DB-035 a DB-039) en una sola transacción: valida entrada y unidad de venta, toma precios de la BD, calcula envío y total, asigna almacenes en orden determinista, reserva existencias y liga o crea datos fiscales sin modificar clientes existentes. `fn_consultar_pedido_token` expone solo campos de seguimiento. `fn_convertir_reserva_venta`, `fn_liberar_reserva`, `fn_expirar_pedidos` y `fn_registrar_pago_mp` protegen inventario e idempotencia de pagos. El admin lee y cambia estados.
 
 - **Folio.** Sale de la secuencia `pedido_folio_seq` (único, `ux_pedido_folio`). Se muestra como `F-000123` con `Pedido.Formatear`: el PostgreSQL 11 local no tiene columnas generadas.
 - **Token de seguimiento.** Es la única llave pública. Por omisión `translate(encode(gen_random_bytes(24), 'base64'), '+/', '-_')`: 32 caracteres aptos para URL. Es único (`ux_pedido_token`) y `ck_pedido_token` exige al menos 32 caracteres de ese alfabeto.
