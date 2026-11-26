@@ -22,7 +22,14 @@ describe('menuVisible', () => {
   it('un vendedor (pedidos, productos y clientes) no ve contenido, inventario ni usuarios', () => {
     const menu = menuVisible(con(Permisos.pedidosVer, Permisos.productosVer, Permisos.clientesVer))
 
-    expect(etiquetas(menu)).toEqual(['Inicio', 'Pedidos', 'Productos', 'Categorías', 'Clientes'])
+    expect(etiquetas(menu)).toEqual([
+      'Inicio',
+      'Pedidos',
+      'Productos',
+      'Categorías',
+      'Marcas',
+      'Clientes',
+    ])
     expect(menu.map((s) => s.titulo)).not.toContain('Administración')
   })
 

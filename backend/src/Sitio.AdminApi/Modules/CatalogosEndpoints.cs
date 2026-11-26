@@ -30,14 +30,18 @@ public static class CatalogosEndpoints
     private static void MapMarcas(RouteGroupBuilder marcas)
     {
         marcas.MapGet("/", async (bool? activa, SitioDbContext db, CancellationToken ct) =>
-            TypedResults.Ok((await db.Marcas.AsNoTracking()
+        {
+            var lista = await db.Marcas.AsNoTracking()
                 .Where(m => activa == null || m.Activa == activa)
                 .OrderBy(m => m.Orden).ThenBy(m => m.Nombre)
-                .ToListAsync(ct)).Select(Respuesta)));
+                .ToListAsync(ct);
+            var conteos = await ConteosAsync(db, lista.Select(m => m.Id), ct);
+            return TypedResults.Ok(lista.Select(m => Respuesta(m, conteos)));
+        });
 
         marcas.MapGet("/{id:guid}", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
             await db.Marcas.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, ct) is { } marca
-                ? TypedResults.Ok(Respuesta(marca))
+                ? TypedResults.Ok(Respuesta(marca, await ConteosAsync(db, [id], ct)))
                 : ApiResults.NoEncontrado("La marca no existe."));
 
         marcas.MapPost("/", async (GuardarMarca cmd, SitioDbContext db, CancellationToken ct) =>
@@ -47,7 +51,7 @@ public static class CatalogosEndpoints
             var marca = new Marca(nombre, slug, orden);
             db.Marcas.Add(marca);
             await db.SaveChangesAsync(ct);
-            return TypedResults.Created($"{AdminEndpoints.Prefix}/marcas/{marca.Id}", Respuesta(marca));
+            return TypedResults.Created($"{AdminEndpoints.Prefix}/marcas/{marca.Id}", Respuesta(marca, []));
         }).WithValidation<GuardarMarca>();
 
         marcas.MapPut("/{id:guid}", async Task<IResult> (Guid id, GuardarMarca cmd, SitioDbContext db, CancellationToken ct) =>
@@ -60,7 +64,7 @@ public static class CatalogosEndpoints
             var (nombre, slug) = NombreYSlug(cmd);
             marca.Editar(nombre, slug);
             await db.SaveChangesAsync(ct);
-            return TypedResults.Ok(Respuesta(marca));
+            return TypedResults.Ok(Respuesta(marca, await ConteosAsync(db, [id], ct)));
         }).WithValidation<GuardarMarca>();
 
         marcas.MapPatch("/{id:guid}/estado", async Task<IResult> (Guid id, CambiarEstado cmd, SitioDbContext db, CancellationToken ct) =>
@@ -72,7 +76,7 @@ public static class CatalogosEndpoints
 
             marca.CambiarEstado(cmd.Activo);
             await db.SaveChangesAsync(ct);
-            return TypedResults.Ok(Respuesta(marca));
+            return TypedResults.Ok(Respuesta(marca, await ConteosAsync(db, [id], ct)));
         });
 
         marcas.MapPut("/orden", async Task<IResult> (Reordenar cmd, SitioDbContext db, CancellationToken ct) =>
@@ -89,7 +93,8 @@ public static class CatalogosEndpoints
             }
 
             await db.SaveChangesAsync(ct);
-            return TypedResults.Ok(todas.OrderBy(m => m.Orden).Select(Respuesta));
+            var conteos = await ConteosAsync(db, todas.Select(m => m.Id), ct);
+            return TypedResults.Ok(todas.OrderBy(m => m.Orden).Select(m => Respuesta(m, conteos)));
         }).WithValidation<Reordenar>();
     }
 
@@ -99,8 +104,23 @@ public static class CatalogosEndpoints
         return (nombre, Normalizar.Texto(cmd.Slug) ?? Texto.Slug(nombre));
     }
 
-    private static MarcaResponse Respuesta(Marca m) =>
-        new(m.Id, m.Nombre, m.Slug, m.Activa, m.Orden, m.LogoClave, m.LogoAlt, Modificado(m));
+    /// <summary>Productos con cada marca (total y publicados), para la lista y la confirmación al desactivar.</summary>
+    private static async Task<Dictionary<Guid, (int Total, int Publicados)>> ConteosAsync(SitioDbContext db, IEnumerable<Guid> marcas, CancellationToken ct)
+    {
+        var ids = marcas.ToList();
+        return (await db.ProductoMarcas.AsNoTracking()
+                .Where(pm => ids.Contains(pm.MarcaId))
+                .Select(pm => new { pm.MarcaId, Publicado = db.Productos.Any(p => p.Id == pm.ProductoId && p.Estado == EstadoProducto.Publicado) })
+                .ToListAsync(ct))
+            .GroupBy(x => x.MarcaId)
+            .ToDictionary(g => g.Key, g => (g.Count(), g.Count(x => x.Publicado)));
+    }
+
+    private static MarcaResponse Respuesta(Marca m, Dictionary<Guid, (int Total, int Publicados)> conteos)
+    {
+        var (total, publicados) = conteos.GetValueOrDefault(m.Id);
+        return new(m.Id, m.Nombre, m.Slug, m.Activa, m.Orden, m.LogoClave, m.LogoAlt, total, publicados, Modificado(m));
+    }
 
     // ---------------- Régimen capital ----------------
 

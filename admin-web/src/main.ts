@@ -11,6 +11,7 @@ import PrimeVue from 'primevue/config'
 import App from './App.vue'
 import router from './router'
 import { primeVueOptions } from './plugins/primevue'
+import { cargarTemaInicial } from './tema/temaAdmin'
 
 const app = createApp(App)
 
@@ -19,3 +20,6 @@ app.use(router)
 app.use(PrimeVue, primeVueOptions)
 
 app.mount('#app')
+
+// ADM-040: el tema del negocio se aplica en cuanto llega; sin él, queda la paleta base.
+void cargarTemaInicial()

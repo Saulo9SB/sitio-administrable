@@ -20,13 +20,19 @@ declare module 'vue-router' {
   }
 }
 
-/** Pantallas del menú que aún no existen: muestran un aviso hasta su tarea ADM-xxx. */
+/** Pantallas ya construidas, por nombre de ruta del menú. */
+const VISTAS: Record<string, () => Promise<unknown>> = {
+  identidad: () => import('../views/IdentidadView.vue'), // ADM-039
+  marcas: () => import('../views/MarcasView.vue'), // ADM-042
+}
+
+/** Pantallas del menú; las que aún no existen muestran un aviso hasta su tarea ADM-xxx. */
 const rutasDelMenu: RouteRecordRaw[] = MENU.flatMap((s) => s.items)
   .filter((item) => item.ruta !== 'home')
   .map((item) => ({
     path: item.path,
     name: item.ruta,
-    component: () => import('../views/ProximamenteView.vue'),
+    component: VISTAS[item.ruta] ?? (() => import('../views/ProximamenteView.vue')),
     meta: { permiso: item.permiso, titulo: item.etiqueta },
   }))
 

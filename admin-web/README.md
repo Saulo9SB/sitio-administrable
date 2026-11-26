@@ -58,7 +58,51 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
   VITE_DEV_PERMISSIONS=pedidos.ver,productos.ver,clientes.ver npm run dev
   ```
 
-### Pruebas de interfaz (Playwright)
+### Cliente HTTP y errores (ADM-002)
+
+`src/api/http.ts` → `api<T>(ruta, { method, body })` llama a `/api/admin` + ruta.
+
+- **Qué envía.** Las cookies (`credentials: 'include'`), JSON, y en las escrituras el encabezado `X-XSRF-TOKEN`, leído de la cookie `XSRF-TOKEN`.
+- **Errores.** Lanza `ApiError` con `tipo` (`validacion`, `no-autorizado`, `prohibido`, `no-encontrado`, `conflicto`, `servidor` o `red`), `code` (409), `campos` (400) y `reintentar()` (errores de red y 5xx).
+- **401 y 403.** Un 401 va al login; un 403 llama a `alProhibido`. Ambos se conectan con `configurarHttp`.
+- **Sin red.** Muestra *"Sin conexión con el servidor"* con el botón Reintentar.
+- **Formularios.** `useErroresFormulario()` reparte los errores por campo (`de('nombre')`). `ResumenErrores.vue` los lista arriba del formulario, con enlaces a `#campo-<nombre>`.
+- **Desarrollo.** `npm run dev` envía `/api` a la AdminApi local (`http://localhost:5265`, o `VITE_API_TARGET`) por el proxy de Vite.
+
+## Tema e identidad (ADM-039, ADM-040)
+
+- **Al arrancar** (`cargarTemaInicial`), el admin lee `GET /tema` y aplica los colores con `@sitio/tema`:
+  - la escala 50–950 de la marca va a PrimeVue con `updatePreset`;
+  - los tokens (`--primary`, `--accent`…) van en `<style id="tema-negocio">`, con su versión `.app-dark`.
+- **Si la API falla,** queda la paleta base de `tema-base.css` y la app sigue funcionando.
+- **Pantalla Identidad** (`/configuracion/identidad`): paletas predefinidas o personalizada (selector de color + hex).
+  - La vista previa sale del mismo generador que el sitio público, en claro y oscuro.
+  - Avisa *"Ajustamos tu color para que el texto se lea"* cuando el generador tuvo que corregir el contraste.
+  - Guardar aplica el tema al admin al momento; salir con cambios sin guardar pide confirmación.
+
+## Catálogo de marcas (ADM-042)
+
+`/catalogos/marcas` (permiso `productos.ver`):
+
+- lista con búsqueda y cuántos productos usan cada marca;
+- alta y edición en un diálogo;
+- orden por arrastre (sin búsqueda activa) o con los botones subir y bajar;
+- activar y desactivar. Si la marca tiene productos publicados, se pide confirmación diciendo cuántos.
+
+## Subida de imágenes (ADM-013)
+
+`SubirImagen.vue` (`uso`: hero, seccion, producto o logo; `ruta`: endpoint de la API).
+
+- **Cómo se elige.** Arrastrar y soltar o el botón "Elegir imagen".
+- **Validación antes de subir** (`imagenes.ts`), con las mismas reglas que API-016:
+  - formato por los primeros bytes (JPG, PNG o WebP);
+  - ≤ 5 MB;
+  - ancho mínimo según el uso.
+
+  Un archivo inválido nunca llega a la API.
+- **Progreso.** Sube con `XMLHttpRequest`, porque `fetch` no informa el progreso de subida, y emite `subida` o `error`.
+
+## Pruebas de interfaz (Playwright)
 
 ```bash
 npm run test:e2e

@@ -24,7 +24,10 @@ public sealed class ReordenarValidator : AbstractValidator<Reordenar>
 
 // ---------------- API-070: Marcas ----------------
 
-public sealed record MarcaResponse(Guid Id, string Nombre, string Slug, bool Activa, int Orden, string? LogoClave, string? LogoAlt, Modificacion Modificado);
+/// <summary><c>Productos</c>: cuántos productos tienen la marca; <c>ProductosPublicados</c>: de ellos, cuántos están publicados.</summary>
+public sealed record MarcaResponse(
+    Guid Id, string Nombre, string Slug, bool Activa, int Orden, string? LogoClave, string? LogoAlt,
+    int Productos, int ProductosPublicados, Modificacion Modificado);
 
 /// <summary>Si no llega slug, se genera del nombre ("Rosas del Bajío" → "rosas-del-bajio").</summary>
 public sealed record GuardarMarca(string? Nombre, string? Slug);

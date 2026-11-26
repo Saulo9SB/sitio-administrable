@@ -73,6 +73,13 @@ export const MENU: readonly MenuSeccion[] = [
         permiso: Permisos.productosVer,
       },
       {
+        ruta: 'marcas',
+        path: '/catalogos/marcas',
+        etiqueta: 'Marcas',
+        icono: 'pi pi-bookmark',
+        permiso: Permisos.productosVer,
+      },
+      {
         ruta: 'inventario',
         path: '/inventario',
         etiqueta: 'Inventario',
@@ -109,6 +116,13 @@ export const MENU: readonly MenuSeccion[] = [
         etiqueta: 'Usuarios y roles',
         icono: 'pi pi-id-card',
         permiso: Permisos.usuariosVer,
+      },
+      {
+        ruta: 'identidad',
+        path: '/configuracion/identidad',
+        etiqueta: 'Identidad',
+        icono: 'pi pi-palette',
+        permiso: Permisos.configuracionVer,
       },
     ],
   },
