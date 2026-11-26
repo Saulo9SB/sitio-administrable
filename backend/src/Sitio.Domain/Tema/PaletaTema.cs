@@ -50,6 +50,11 @@ public sealed class TemaConfiguracion : AuditableEntity
 {
     public const short SingletonId = 1;
 
+    /// <summary>API-069: el alt del logo de identidad va de 3 a 150 caracteres (un nombre corto como "Ana" es válido).</summary>
+    public const int LogoAltMinLength = 3;
+
+    public const int LogoAltMaxLength = 150;
+
     public TemaConfiguracion(Guid paletaId)
     {
         PaletaId = paletaId;
@@ -82,5 +87,14 @@ public sealed class TemaConfiguracion : AuditableEntity
     {
         ColorMarca = colorMarca;
         ColorAcento = colorAcento;
+    }
+
+    /// <summary>API-069: guarda la clave del logo nuevo y su alt (ya validado). Devuelve la clave anterior para borrarla.</summary>
+    public string? CambiarLogo(string clave, string alt)
+    {
+        var anterior = LogoClave;
+        LogoClave = clave;
+        LogoAlt = alt;
+        return anterior;
     }
 }

@@ -2333,7 +2333,7 @@ namespace Sitio.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_tema_configuracion_color_marca", "color_marca IS NULL OR color_marca ~ '^#[0-9a-f]{6}$'");
 
-                            t.HasCheckConstraint("ck_tema_configuracion_logo_alt", "logo_alt IS NULL OR (logo_alt = btrim(logo_alt) AND char_length(logo_alt) BETWEEN 5 AND 150)");
+                            t.HasCheckConstraint("ck_tema_configuracion_logo_alt", "logo_alt IS NULL OR (logo_alt = btrim(logo_alt) AND char_length(logo_alt) BETWEEN 3 AND 150)");
 
                             t.HasCheckConstraint("ck_tema_configuracion_logo_clave", "logo_clave IS NULL OR (btrim(logo_clave) <> '' AND char_length(logo_clave) <= 300)");
 

@@ -83,6 +83,63 @@ public sealed partial class ProcesadorImagenes(IAlmacenamiento almacenamiento, I
     [LoggerMessage(Level = LogLevel.Warning, Message = "Imagen huérfana para limpiar: {Clave} ({Error})")]
     private static partial void LogHuerfano(ILogger logger, string clave, string error);
 
+    /// <summary>
+    /// API-069 / API-028: un logo se guarda en <b>un solo archivo</b> (no en tres anchos): PNG o WebP
+    /// recodificado a WebP de máximo <see cref="AnchoLogo"/> px (sin EXIF), o el SVG ya sanitizado tal
+    /// cual con <c>image/svg+xml</c>. La clave guardada en la BD es la ruta completa del archivo, con
+    /// extensión (<c>tema/logo/0193….webp</c> o <c>….svg</c>), para que el sitio sepa cómo servirlo.
+    /// </summary>
+    public const int AnchoLogo = 800;
+
+    /// <summary>Recodifica un logo PNG/WebP ya validado y lo sube; devuelve la clave completa (<c>…/0193….webp</c>).</summary>
+    public async Task<string> ProcesarLogoAsync(byte[] contenido, string prefijo, CancellationToken ct = default)
+    {
+        var webp = RecodificarWebP(contenido, AnchoLogo);
+        var clave = ClavesAlmacenamiento.Nueva(prefijo) + ".webp";
+        using var flujo = new MemoryStream(webp, writable: false);
+        await almacenamiento.SubirAsync(flujo, clave, "image/webp", ct).ConfigureAwait(false);
+        return clave;
+    }
+
+    /// <summary>Sube un logo SVG <b>ya sanitizado</b> (SanitizadorSvg); devuelve la clave completa (<c>…/0193….svg</c>).</summary>
+    public async Task<string> GuardarSvgAsync(byte[] svgSanitizado, string prefijo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(svgSanitizado);
+        var clave = ClavesAlmacenamiento.Nueva(prefijo) + ".svg";
+        using var flujo = new MemoryStream(svgSanitizado, writable: false);
+        await almacenamiento.SubirAsync(flujo, clave, "image/svg+xml", ct).ConfigureAwait(false);
+        return clave;
+    }
+
+    /// <summary>
+    /// API-069 / API-028: borra un archivo único (el logo anterior). Igual que
+    /// <see cref="BorrarAnteriorAsync"/>: se llama después de guardar la clave nueva y, si falla, solo se registra.
+    /// </summary>
+    public async Task BorrarArchivoAsync(string? clave, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(clave))
+        {
+            return;
+        }
+
+        try
+        {
+            await almacenamiento.BorrarAsync(clave, ct).ConfigureAwait(false);
+        }
+        catch (AlmacenamientoException e)
+        {
+            LogHuerfano(log ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ProcesadorImagenes>.Instance, clave, e.Message);
+        }
+    }
+
+    /// <summary>Una sola imagen WebP de máximo <paramref name="anchoMaximo"/> px de ancho (nunca se agranda).</summary>
+    public static byte[] RecodificarWebP(byte[] contenido, int anchoMaximo)
+    {
+        ArgumentNullException.ThrowIfNull(contenido);
+        using var original = Decodificar(contenido);
+        return Escalar(original, anchoMaximo);
+    }
+
     /// <summary>Las tres variantes WebP en memoria (para probarlas sin subir).</summary>
     public static IReadOnlyList<(int Ancho, byte[] WebP)> Variantes(byte[] contenido)
     {
@@ -91,17 +148,22 @@ public sealed partial class ProcesadorImagenes(IAlmacenamiento almacenamiento, I
         var resultado = new List<(int, byte[])>(Anchos.Length);
         foreach (var ancho in Anchos)
         {
-            var w = Math.Min(ancho, original.Width);
-            var h = Math.Max(1, (int)Math.Round(original.Height * (double)w / original.Width));
-            using var escalada = original.Resize(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul),
-                new SKSamplingOptions(SKCubicResampler.Mitchell));
-            using var imagen = SKImage.FromBitmap(escalada ?? throw new InvalidOperationException("No se pudo escalar la imagen."));
-            using var datos = imagen.Encode(SKEncodedImageFormat.Webp, CalidadWebP)
-                ?? throw new InvalidOperationException("No se pudo codificar la imagen en WebP.");
-            resultado.Add((ancho, datos.ToArray()));
+            resultado.Add((ancho, Escalar(original, ancho)));
         }
 
         return resultado;
+    }
+
+    private static byte[] Escalar(SKBitmap original, int ancho)
+    {
+        var w = Math.Min(ancho, original.Width);
+        var h = Math.Max(1, (int)Math.Round(original.Height * (double)w / original.Width));
+        using var escalada = original.Resize(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul),
+            new SKSamplingOptions(SKCubicResampler.Mitchell));
+        using var imagen = SKImage.FromBitmap(escalada ?? throw new InvalidOperationException("No se pudo escalar la imagen."));
+        using var datos = imagen.Encode(SKEncodedImageFormat.Webp, CalidadWebP)
+            ?? throw new InvalidOperationException("No se pudo codificar la imagen en WebP.");
+        return datos.ToArray();
     }
 
     private static SKBitmap Decodificar(byte[] contenido)
