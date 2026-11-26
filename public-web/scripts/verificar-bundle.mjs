@@ -1,7 +1,7 @@
 // PUB-001: el bundle que llega al navegador nunca contiene la cadena de conexión.
 //
 // Uso (en CI, después de `npm run build` con NUXT_DATABASE_URL apuntando a un valor centinela):
-//   NUXT_DATABASE_URL=postgres://centinela:CENTINELA_NO_PUBLICAR@host/db npm run build
+//   NUXT_DATABASE_URL="postgres://centinela@host/db?application_name=CENTINELA_NO_PUBLICAR" npm run build
 //   npm run verificar-bundle
 //
 // Revisa todos los archivos públicos del build (dist/ en Cloudflare Pages, o .output/public)

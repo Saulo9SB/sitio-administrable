@@ -401,7 +401,8 @@ Todo `/api/admin` exige sesión, salvo `POST /auth/login`. Los permisos por acci
 **Primer Administrador (SEC-004).**
 
 ```bash
-SITIO_ADMIN_PASSWORD='Temporal-2026' dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx --name "Ana López"
+# La contraseña temporal se toma de la variable SITIO_ADMIN_PASSWORD (si existe) o se pide sin mostrarse.
+dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx --name "Ana López"
 ```
 
 - **Contraseña.** Sin la variable, se pide en la consola sin mostrarse. Nunca va como argumento, porque quedaría en el historial.

@@ -52,6 +52,16 @@ regex = '''(?i)turnstile[\w.-]*secret[\w.-]*\s*[:=]\s*["']?(0x4[A-Za-z0-9_-]{20,
 secretGroup = 1
 keywords = ["turnstile"]
 
+# Falsos positivos que quedaron en el historial (no son secretos): el valor centinela con el que el
+# CI comprueba que la cadena de conexión no llegue al navegador (PUB-001) y un ejemplo del README.
+[[allowlists]]
+description = "Valores de ejemplo y centinelas, no secretos"
+regexTarget = "line"
+regexes = [
+  '''CENTINELA_NO_PUBLICAR''',
+  '''SITIO_ADMIN_PASSWORD='Temporal-2026' dotnet run''',
+]
+
 # Archivos que no se escanean: dependencias bloqueadas (solo contienen hashes de integridad).
 [[allowlists]]
 description = "Archivos generados o sin secretos"

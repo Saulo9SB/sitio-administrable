@@ -73,5 +73,7 @@ desktop.ini
 !**/README.md
 !CONTRIBUTING.md
 !.github/**/*.md
+# Documentación técnica versionada: ADR, matriz de permisos, inventario de secretos…
+!docs/**/*.md
 task/
 analisis/
