@@ -166,3 +166,22 @@ export function aplicarValidacion(c: Carrito, lineas: LineaValidada[]) {
   })
   return { carrito: { ...c, lineas: nuevas }, mensajes, noDisponibles }
 }
+
+/**
+ * PUB-024: al cambiar de sucursal, "conservar compatibles" deja solo lo que la nueva sucursal
+ * puede surtir completo (con el precio actual) y dice qué se quitó.
+ */
+export function conservarCompatibles(c: Carrito, sucursalId: string, lineas: LineaValidada[]) {
+  const porSlug = new Map(lineas.map((l) => [l.slug, l]))
+  const quedan: LineaCarrito[] = []
+  const quitadas: string[] = []
+  for (const l of c.lineas) {
+    const v = porSlug.get(l.slug)
+    if (!v || v.precio === null || v.cambios.includes('no_disponible') || v.disponible < l.cantidad) {
+      quitadas.push(l.nombre)
+    } else {
+      quedan.push({ ...l, precio: v.precio })
+    }
+  }
+  return { carrito: { sucursalId, lineas: quedan } as Carrito, quitadas }
+}

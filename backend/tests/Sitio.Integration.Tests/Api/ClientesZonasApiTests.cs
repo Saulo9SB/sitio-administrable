@@ -184,4 +184,73 @@ public class ClientesZonasApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db
         var usos = await JsonAsync(await almacenista.GetAsync($"{Admin}/catalogos/sat/uso-cfdi?regimen=616"), HttpStatusCode.OK);
         Assert.Contains(usos.EnumerateArray(), u => u.GetProperty("clave").GetString() == "S01");
     }
+
+    // ---------------- API-061 ----------------
+
+    private static string Telefono() => "33" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string RfcMoral() => new string([.. Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26)))]) + FechaHomoclaveRfc();
+
+    private static object ConFactura(string telefono, string rfc, string uso = "G03") => new
+    {
+        telefono, nombre = "Constructora Martínez", esGenerico = false, tipoPersona = "moral", rfc, razonSocial = "constructora martinez",
+        regimenFiscal = "601", usoCfdi = uso, calle = "Av. Hidalgo", noExterior = "1520", colonia = "Barrio Arriba", ciudad = "León",
+        estado = "Guanajuato", codigoPostal = "37000",
+    };
+
+    [Fact]
+    public async Task Generic_customer_gets_fixed_fiscal_data_and_a_main_contact()
+    {
+        var telefono = Telefono();
+        var c = await JsonAsync(await PostAsync($"{Admin}/customers", new
+        {
+            telefono = $"+52 {telefono[..3]} {telefono[3..6]}-{telefono[6..]}", nombre = "Mostrador", esGenerico = true,
+            rfc = "IGNORADO", regimenFiscal = "601",
+        }), HttpStatusCode.Created);
+        Assert.Equal(telefono, c.GetProperty("telefono").GetString());
+        Assert.Equal("XAXX010101000", c.GetProperty("rfc").GetString());
+        Assert.Equal("616", c.GetProperty("regimenFiscal").GetString());
+        var principal = Assert.Single(c.GetProperty("contactos").EnumerateArray());
+        Assert.True(principal.GetProperty("esPrincipal").GetBoolean());
+        Assert.Equal(telefono, principal.GetProperty("telefono").GetString());
+    }
+
+    [Fact]
+    public async Task Invoicing_customer_needs_complete_and_compatible_fiscal_data()
+    {
+        var incompleto = await PostAsync($"{Admin}/customers", new { telefono = Telefono(), nombre = "Sin datos", esGenerico = false });
+        Assert.Equal(HttpStatusCode.BadRequest, incompleto.StatusCode);
+        var errores = (await incompleto.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        foreach (var campo in new[] { "tipoPersona", "rfc", "razonSocial", "codigoPostal", "calle", "noExterior", "colonia" })
+        {
+            Assert.True(errores.TryGetProperty(campo, out _), campo);
+        }
+
+        await AssertFieldErrorAsync(await PostAsync($"{Admin}/customers", ConFactura(Telefono(), RfcMoral(), uso: "D01")), "usoCfdi");
+
+        var rfc = RfcMoral();
+        var creado = await JsonAsync(await PostAsync($"{Admin}/customers", ConFactura(Telefono(), rfc)), HttpStatusCode.Created);
+        Assert.Equal("CONSTRUCTORA MARTINEZ", creado.GetProperty("razonSocial").GetString());
+        await AssertConflictAsync(await PostAsync($"{Admin}/customers", ConFactura(Telefono(), rfc)), "rfc_duplicado");
+        await AssertConflictAsync(await PostAsync($"{Admin}/customers", ConFactura(creado.GetProperty("telefono").GetString()!, RfcMoral())),
+            "telefono_duplicado");
+    }
+
+    [Fact]
+    public async Task Editing_the_phone_updates_the_main_contact_and_inactive_sale_type_is_rejected()
+    {
+        var c = await JsonAsync(await PostAsync($"{Admin}/customers", new { telefono = Telefono(), nombre = "Cliente edición", esGenerico = true }),
+            HttpStatusCode.Created);
+        var nuevo = Telefono();
+        var editado = await JsonAsync(await Client.PutAsJsonAsync($"{Admin}/customers/{c.GetProperty("id").GetGuid()}",
+            new { telefono = nuevo, nombre = "Cliente edición", esGenerico = true }), HttpStatusCode.OK);
+        Assert.Equal(nuevo, editado.GetProperty("contactos")[0].GetProperty("telefono").GetString());
+
+        var credito = (await JsonAsync(await Client.GetAsync($"{Admin}/sale-types"), HttpStatusCode.OK)).EnumerateArray()
+            .Single(t => t.GetProperty("clave").GetString() == "CRED30").GetProperty("id").GetGuid();
+        await AssertFieldErrorAsync(await PostAsync($"{Admin}/customers", new
+        {
+            telefono = Telefono(), nombre = "A crédito", esGenerico = true, tipoVentaId = credito,
+        }), "tipoVentaId");
+    }
 }

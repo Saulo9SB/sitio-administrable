@@ -132,6 +132,24 @@ Toda entidad que herede de `AuditableEntity` (Domain/Common) tiene:
 - **Régimen y uso (`tg_cliente_datos_fiscales`).** Aplican a su tipo de persona y son compatibles entre sí, igual que en la empresa.
 - **Un teléfono, un cliente (D-35).** Entre clientes lo cuida `ux_cliente_telefono` y entre contactos activos `ux_contacto_telefono`. Entre ambos, los triggers `tg_cliente_telefono` y `tg_contacto_telefono` lanzan `ux_telefono_cliente`. Un contacto inactivo libera su teléfono. La prueba concurrente queda para QA-019.
 
+### Pedidos (DB-029)
+
+`pedido` guarda cada pedido de la tienda. Lo crea `fn_crear_pedido` (DB-035 a DB-039); el admin lee y cambia sus estados.
+
+- **Folio.** Sale de la secuencia `pedido_folio_seq` (único, `ux_pedido_folio`). Se muestra como `F-000123` con `Pedido.Formatear`: el PostgreSQL 11 local no tiene columnas generadas.
+- **Token de seguimiento.** Es la única llave pública. Por omisión `translate(encode(gen_random_bytes(24), 'base64'), '+/', '-_')`: 32 caracteres aptos para URL. Es único (`ux_pedido_token`) y `ck_pedido_token` exige al menos 32 caracteres de ese alfabeto.
+- **Estados independientes (D-21).**
+  - `estado_pago`: `pendiente`, `pagado`, `vencido`, `pagado_tras_vencimiento` o `reembolsado`. "aprobado" no existe.
+  - `estado_entrega`: `nuevo`, `en_preparacion`, `listo_para_recoger`, `en_camino`, `entregado` o `cancelado`.
+  - `paid_at` va lleno solo en los estados pagados (`ck_pedido_pagado`).
+- **Entrega y pago.**
+  - A domicilio exige zona y dirección (`ck_pedido_domicilio`).
+  - Efectivo a domicilio solo con entrega a domicilio (`ck_pedido_efectivo_domicilio`).
+  - `total = subtotal + envio`.
+- **Copias.** Nombre, teléfono, correo, dirección y datos fiscales (`jsonb`) guardan lo que capturó el cliente. `cliente_id` es opcional: solo si pidió factura (D-34).
+- **Índices.** `ix_pedido_vencimiento` (parcial: pendientes con fecha) sirve al vencimiento automático (DB-044).
+- **Filtro por sucursal (SEC-009).** Aplica también a los pedidos.
+
 ### Contenido, tema y marcas (DB-004, DB-005, DB-006, DB-047, DB-049)
 
 | Tabla | Contenido | Filas |
@@ -316,6 +334,13 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
 - **Claves válidas.** Solo minúsculas, dígitos, `-`, `_`, `.` y `/` entre segmentos, sin `..`. Así el proveedor local no puede escribir fuera de su carpeta.
 - **Reintentos.** `AlmacenamientoConReintentos` envuelve siempre al proveedor. Reintenta 3 veces en total, con esperas de 200 ms y 1 s, las fallas de red, 5xx y 429; al final lanza `AlmacenamientoException` (`Transitoria = true`). Las fallas permanentes, como 403 o una clave inválida, no se reintentan.
 - **Pendiente con INF-013.** Probar el proveedor `r2` contra el bucket real.
+- **Procesar imágenes (API-017).** `ProcesadorImagenes.ProcesarAsync(bytes, "productos")` recibe una imagen ya validada (API-016):
+  - aplica la orientación EXIF;
+  - genera WebP (calidad 80) de 400, 800 y 1600 px de ancho, sin agrandar nunca;
+  - sube las variantes a `<clave>/<ancho>.webp`, que es lo que espera el sitio público, y devuelve solo la clave base.
+  - **Sin metadatos.** Recodificar descarta EXIF (GPS), perfiles y comentarios; hay una prueba con un EXIF inyectado.
+  - **Si algo falla.** Borra lo que ya había subido.
+  - **Librería.** SkiaSharp (MIT), con `SkiaSharp.NativeAssets.Linux.NoDependencies` para CI y servidores Linux; se descartó ImageSharp por su licencia comercial.
 
 ## Logs (INF-014)
 
@@ -407,6 +432,7 @@ Todos van bajo `/api/admin`.
 | `/catalogos/sat/prod-serv`, `/catalogos/sat/unidades` | GET `?q=` | API-008: búsqueda por clave (prefijo) o descripción sin acentos (`normalizar_nombre`), máximo 20. `q` de menos de 2 caracteres → 400. Solo piden sesión |
 | `/catalogos/cp/{cp}` | GET | API-008: municipio, estado, ciudad y colonias del CP. Formato inválido → 400; CP que no está en el catálogo → 404. Solo pide sesión |
 | `/sale-types` | GET, PUT `/{id}` `{ nombre, activo }` | API-066: Contado es el tipo por omisión y no se desactiva (409 `tipo_venta_por_omision`). Activar uno de crédito exige `Ventas:CreditoHabilitado = true` (apagado en v1; si no, 409 `credito_no_habilitado`) |
+| `/customers` (alta y edición) | GET `/{id}`, POST, PUT `/{id}` | API-061. Teléfono normalizado a 10 dígitos (quita espacios, guiones y +52). Genérico: RFC, razón social, régimen 616 y uso S01 fijos, con el CP de la empresa. Con factura: tipo de persona, RFC (12 o 13), razón social en mayúsculas, régimen y uso que apliquen y sean compatibles, CP del catálogo y domicilio (calle, número exterior, colonia, ciudad y estado). Errores por campo → 400; RFC o teléfono repetidos → 409 `rfc_duplicado` o `telefono_duplicado`. Tipo de venta inactivo → 400 (salvo que el cliente ya lo tuviera). El alta crea el contacto principal y la edición le actualiza el teléfono |
 | `/customers` | GET `?q=&generico=&tipoVenta=&estatus=&pagina=&tamano=` | API-060: busca por teléfono (solo dígitos, desde 3), nombre o razón social sin acentos, o inicio del RFC. `tipoVenta` es la clave (`CONT`); `estatus` es `activo` o `inactivo` (otro → 400) |
 | `/delivery-zones` | GET `?sucursal=`, POST, PUT `/{id}` | API-049: `{ sucursalId, nombre, costo, minimoCompra, activa, cps: [{ cp, colonia? }] }`. Un usuario con sucursal solo ve y edita las de la suya: otra sucursal → 403 al crear y 404 al editar. El Administrador indica la sucursal. Cada CP (y colonia) debe existir en `codigo_postal` (400 `cps`). Nombre repetido → 409 `zona_duplicada`. Al editar se reemplazan los CP |
 

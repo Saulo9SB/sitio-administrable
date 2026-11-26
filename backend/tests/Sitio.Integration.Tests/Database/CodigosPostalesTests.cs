@@ -38,6 +38,13 @@ public class CodigosPostalesTests(PostgreSqlFixture db) : SchemaTestBase(db)
     });
 
     [Fact]
+    public Task Public_role_reads_postal_codes_through_the_view() => InRollbackAsync(async sql =>
+    {
+        await sql.ExecAsync("GRANT rol_public TO CURRENT_USER; SET LOCAL ROLE rol_public;");
+        Assert.Equal(2L, await sql.ScalarAsync<long>("SELECT count(*) FROM v_public_codigo_postal WHERE cp = '37000'"));
+    });
+
+    [Fact]
     public Task Unknown_postal_code_returns_an_empty_set() => InRollbackAsync(async sql =>
         Assert.Equal(0L, await sql.ScalarAsync<long>("SELECT count(*) FROM codigo_postal WHERE cp = '99999'")));
 

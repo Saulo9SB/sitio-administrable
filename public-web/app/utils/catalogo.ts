@@ -75,3 +75,17 @@ export function estadoExistencia(p: Pick<ProductoResumen, 'disponible' | 'unidad
   if (umbral > 0 && p.disponible <= umbral) return 'pocas'
   return 'disponible'
 }
+
+/** Respuesta de GET /api/products/{slug} (PUB-015). */
+export interface ProductoDetalle extends Omit<ProductoResumen, 'imagen'> {
+  descripcion: string | null
+  unidadNombre: string
+  unidadNombrePlural: string
+  imagenes: ImagenProducto[]
+}
+
+/** Descripción para buscadores y redes: la corta, o el inicio de la larga, hasta 160 caracteres. */
+export function descripcionSeo(p: Pick<ProductoDetalle, 'descripcionCorta' | 'descripcion' | 'nombre'>): string {
+  const texto = (p.descripcionCorta || p.descripcion || p.nombre).replace(/\s+/g, ' ').trim()
+  return texto.length <= 160 ? texto : `${texto.slice(0, 157).trimEnd()}…`
+}

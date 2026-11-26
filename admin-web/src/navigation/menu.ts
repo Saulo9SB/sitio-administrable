@@ -132,6 +132,13 @@ export const MENU: readonly MenuSeccion[] = [
         permiso: Permisos.configuracionVer,
       },
       {
+        ruta: 'tipos-venta',
+        path: '/configuracion/tipos-venta',
+        etiqueta: 'Tipos de venta',
+        icono: 'pi pi-wallet',
+        permiso: Permisos.configuracionVer,
+      },
+      {
         ruta: 'auditoria',
         path: '/auditoria',
         etiqueta: 'Auditoría',

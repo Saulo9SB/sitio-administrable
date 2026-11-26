@@ -33,6 +33,7 @@ const VISTAS: Record<string, () => Promise<unknown>> = {
   empresa: () => import('../views/EmpresaView.vue'), // ADM-009
   auditoria: () => import('../views/AuditoriaView.vue'), // ADM-012
   'tienda-config': () => import('../views/TiendaView.vue'), // ADM-028
+  'tipos-venta': () => import('../views/TiposVentaView.vue'), // ADM-038
 }
 
 /** Pantallas del menú; las que aún no existen muestran un aviso hasta su tarea ADM-xxx. */

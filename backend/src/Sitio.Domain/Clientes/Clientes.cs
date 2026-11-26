@@ -159,6 +159,13 @@ public sealed class Cliente : AuditableEntity
         Pais = pais;
     }
 
+    public void Editar(string telefono, string nombre, Guid tipoVentaId)
+    {
+        Telefono = telefono;
+        Nombre = nombre;
+        TipoVentaId = tipoVentaId;
+    }
+
     public void CambiarEstado(bool activo) => Activo = activo;
 
     public void MarcarRevisado() => DatosPorRevisar = false;
@@ -204,4 +211,7 @@ public sealed class ClienteContacto : AuditableEntity
     public EstadoContacto Estado { get; private set; }
 
     public bool Activo { get; private set; } = true;
+
+    /// <summary>El principal lleva el teléfono del cliente.</summary>
+    public void CambiarTelefono(string? telefono) => Telefono = telefono;
 }

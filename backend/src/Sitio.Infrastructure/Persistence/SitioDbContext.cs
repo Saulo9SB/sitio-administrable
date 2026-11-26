@@ -46,6 +46,8 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFi
 
     public DbSet<TipoVenta> TiposVenta => Set<TipoVenta>();
 
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+
     /// <summary>
     /// <c>normalizar_nombre(texto)</c> de la BD: sin acentos, minúsculas y espacios simples. Solo se
     /// usa dentro de consultas LINQ (búsquedas sin acentos).
@@ -123,6 +125,10 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFi
         builder.Entity<Sucursal>().HasQueryFilter(s => SucursalFiltro == null || s.Id == SucursalFiltro);
         builder.Entity<Almacen>().HasQueryFilter(a => SucursalFiltro == null || a.SucursalId == SucursalFiltro);
         builder.Entity<MovimientoInventario>().HasQueryFilter(m => SucursalFiltro == null || m.SucursalId == SucursalFiltro);
+        builder.Entity<Pedido>().HasQueryFilter(p => SucursalFiltro == null || p.SucursalId == SucursalFiltro);
+
+        // DB-029: folio consecutivo de los pedidos ("F-000123").
+        builder.HasSequence<long>(PedidoConfiguration.FolioSecuencia);
         builder.Entity<Existencia>().HasQueryFilter(e =>
             SucursalFiltro == null || Set<Almacen>().Any(a => a.Id == e.AlmacenId && a.SucursalId == SucursalFiltro));
         builder.ApplyConfigurationsFromAssembly(typeof(SitioDbContext).Assembly);

@@ -68,6 +68,14 @@
       "nombre": "character varying",
       "vencimiento_minutos": "integer"
     },
+    "v_public_codigo_postal": {
+      "cp": "character",
+      "ciudad": "character varying",
+      "estado": "character varying",
+      "municipio": "character varying",
+      "asentamiento": "character varying",
+      "tipo_asentamiento": "character varying"
+    },
     "v_public_disponibilidad": {
       "disponible": "numeric",
       "producto_id": "uuid",

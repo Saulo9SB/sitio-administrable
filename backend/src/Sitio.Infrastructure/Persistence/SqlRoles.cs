@@ -239,6 +239,18 @@ public static class SqlRoles
 
     public const string DropVistaDisponibilidad = "DROP VIEW v_public_disponibilidad;";
 
+    /// <summary>PUB-034: catálogo de códigos postales para el checkout (colonias por CP).</summary>
+    public const string CreateVistaCodigoPostal =
+        $$"""
+        CREATE VIEW v_public_codigo_postal AS
+        SELECT cp, asentamiento, tipo_asentamiento, municipio, estado, ciudad FROM codigo_postal;
+
+        REVOKE ALL ON v_public_codigo_postal FROM {{AdminApi}};
+        GRANT SELECT ON v_public_codigo_postal TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaCodigoPostal = "DROP VIEW v_public_codigo_postal;";
+
     /// <summary>
     /// PUB-014: búsqueda del catálogo público. El término se normaliza igual que <c>busqueda</c> (sin
     /// acentos) y se escapan los comodines de LIKE. Orden: relevancia (empieza con el término, lo

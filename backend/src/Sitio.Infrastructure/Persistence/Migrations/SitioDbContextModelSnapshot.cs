@@ -22,6 +22,8 @@ namespace Sitio.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("pedido_folio_seq");
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
@@ -2395,6 +2397,192 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Tienda.Pedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClienteCorreo")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("cliente_correo");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("ClienteNombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<string>("ClienteTelefono")
+                        .IsRequired()
+                        .HasColumnType("char(10)")
+                        .HasColumnName("cliente_telefono");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DatosFactura")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("datos_factura");
+
+                    b.Property<string>("DireccionEntrega")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("direccion_entrega");
+
+                    b.Property<decimal>("Envio")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("envio");
+
+                    b.Property<string>("EstadoEntrega")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado_entrega")
+                        .HasDefaultValueSql("'nuevo'");
+
+                    b.Property<string>("EstadoPago")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado_pago")
+                        .HasDefaultValueSql("'pendiente'");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<long>("Folio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("folio")
+                        .HasDefaultValueSql("nextval('pedido_folio_seq')");
+
+                    b.Property<string>("MetodoPago")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("metodo_pago");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("paid_at");
+
+                    b.Property<bool>("RequiereFactura")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requiere_factura");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<Guid>("SucursalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sucursal_id");
+
+                    b.Property<string>("TipoEntrega")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_entrega");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token")
+                        .HasDefaultValueSql("translate(encode(gen_random_bytes(24), 'base64'), '+/', '-_')");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("total");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid?>("ZonaEntregaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("zona_entrega_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pedido");
+
+                    b.HasIndex("ClienteId")
+                        .HasDatabaseName("ix_pedido_cliente_id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_pedido_vencimiento")
+                        .HasFilter("estado_pago = 'pendiente' AND expires_at IS NOT NULL");
+
+                    b.HasIndex("Folio")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedido_folio");
+
+                    b.HasIndex("SucursalId")
+                        .HasDatabaseName("ix_pedido_sucursal_id");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedido_token");
+
+                    b.HasIndex("ZonaEntregaId")
+                        .HasDatabaseName("ix_pedido_zona_entrega_id");
+
+                    b.ToTable("pedido", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pedido_correo", "cliente_correo IS NULL OR (btrim(cliente_correo) <> '' AND char_length(cliente_correo) <= 254)");
+
+                            t.HasCheckConstraint("ck_pedido_domicilio", "tipo_entrega <> 'domicilio' OR (zona_entrega_id IS NOT NULL AND direccion_entrega IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_pedido_efectivo_domicilio", "metodo_pago <> 'efectivo_domicilio' OR tipo_entrega = 'domicilio'");
+
+                            t.HasCheckConstraint("ck_pedido_estado_entrega", "estado_entrega IN ('nuevo', 'en_preparacion', 'listo_para_recoger', 'en_camino', 'entregado', 'cancelado')");
+
+                            t.HasCheckConstraint("ck_pedido_estado_pago", "estado_pago IN ('pendiente', 'pagado', 'vencido', 'pagado_tras_vencimiento', 'reembolsado')");
+
+                            t.HasCheckConstraint("ck_pedido_factura", "NOT requiere_factura OR datos_factura IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pedido_importes", "subtotal >= 0 AND envio >= 0 AND total = subtotal + envio");
+
+                            t.HasCheckConstraint("ck_pedido_metodo_pago", "metodo_pago IN ('tarjeta', 'efectivo_mostrador', 'efectivo_domicilio', 'spei')");
+
+                            t.HasCheckConstraint("ck_pedido_nombre", "cliente_nombre = btrim(cliente_nombre) AND char_length(cliente_nombre) BETWEEN 1 AND 150");
+
+                            t.HasCheckConstraint("ck_pedido_notas", "notas IS NULL OR (btrim(notas) <> '' AND char_length(notas) <= 500)");
+
+                            t.HasCheckConstraint("ck_pedido_pagado", "(estado_pago IN ('pagado', 'pagado_tras_vencimiento', 'reembolsado')) = (paid_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_pedido_telefono", "cliente_telefono ~ '^[0-9]{10}$'");
+
+                            t.HasCheckConstraint("ck_pedido_tipo_entrega", "tipo_entrega IN ('recoger', 'domicilio')");
+
+                            t.HasCheckConstraint("ck_pedido_token", "char_length(token) >= 32 AND token ~ '^[A-Za-z0-9_-]+$'");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Tienda.StoreSettings", b =>
                 {
                     b.Property<short>("Id")
@@ -3001,6 +3189,28 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_tema_configuracion_paleta_tema_paleta_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.Pedido", b =>
+                {
+                    b.HasOne("Sitio.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pedido_cliente_cliente_id");
+
+                    b.HasOne("Sitio.Domain.Empresas.Sucursal", null)
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pedido_sucursales_sucursal_id");
+
+                    b.HasOne("Sitio.Domain.Tienda.ZonaEntrega", null)
+                        .WithMany()
+                        .HasForeignKey("ZonaEntregaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pedido_zonas_entrega_zona_entrega_id");
                 });
 
             modelBuilder.Entity("Sitio.Domain.Tienda.ZonaEntrega", b =>

@@ -134,7 +134,8 @@ app.MapAdminApi()
     .MapUsuariosRoles()
     .MapInventario()
     .MapCatalogosSat()
-    .MapClientesZonas();
+    .MapClientesZonas()
+    .MapClientesEdicion();
 
 await app.RunAsync().ConfigureAwait(false);
 return 0;

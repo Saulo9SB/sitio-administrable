@@ -148,6 +148,15 @@ Colores: `src/assets/tokens-estado.css` trae los colores de señal del sistema d
 
 Las pruebas de navegador (`E2E=1`) corren sin Vue DevTools: el botón que inyecta no es parte de la app y axe lo reportaba.
 
+## Catálogos SAT, domicilio y tipos de venta (ADM-011, ADM-038)
+
+- **`components/catalogos/BuscadorSat.vue`.** Autocompletar sobre `/catalogos/sat/prod-serv` o `/unidades`: desde 2 caracteres, espera 300 ms entre teclas, busca por clave o descripción sin acentos y muestra "Sin resultados" o un aviso si la API falla. El valor es `{ clave, descripcion }` o `null`.
+- **`components/catalogos/SelectorCodigoPostal.vue`.** `v-model` con `{ codigoPostal, colonia, ciudad, estado }`.
+  - Al completar los 5 dígitos consulta `/catalogos/cp/{cp}` y llena estado y municipio, que quedan editables.
+  - La colonia se elige de la lista. "Otra…" abre un campo de texto libre (D-36).
+  - Un CP que no está en el catálogo muestra "C.P. no encontrado".
+- **Tipos de venta (`/configuracion/tipos-venta`).** Lista de `/sale-types`: Contado con "Por omisión"; Crédito en solo lectura con "Próximamente".
+
 ## Pruebas
 
 - Vitest + `@vue/test-utils` con entorno `jsdom`.

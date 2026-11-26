@@ -9,6 +9,8 @@ import { formatearPrecio } from '../utils/catalogo'
  */
 useHead({ title: 'Carrito' })
 const { carrito, aviso, subtotal, cambiar, quitar, vaciar, reemplazar } = useCarrito()
+const { data: tienda } = useTienda()
+const cerrada = computed(() => tienda.value?.abierta === false)
 
 const cambios = ref<string[]>([])
 const noDisponibles = ref<string[]>([])
@@ -92,12 +94,21 @@ onMounted(revisar)
       <p class="carrito__subtotal">
         Subtotal: <strong>{{ formatearPrecio(subtotal) }}</strong>
       </p>
-      <button type="button" class="carrito__quitar" @click="vaciar">Vaciar carrito</button>
+      <p class="carrito__nota">Informativo: el total final, con el envío, se calcula al confirmar el pedido.</p>
+      <p v-if="cerrada" class="carrito__aviso" data-testid="tienda-cerrada-carrito">
+        La tienda en línea está cerrada{{ tienda?.mensajeCerrada ? `: ${tienda.mensajeCerrada}` : '.' }} Tu carrito se
+        guarda para cuando abra.
+      </p>
+      <div class="carrito__acciones">
+        <NuxtLink v-if="!cerrada" to="/checkout" class="carrito__continuar" data-testid="continuar">Continuar</NuxtLink>
+        <button v-else type="button" class="carrito__continuar" disabled data-testid="continuar">Continuar</button>
+        <button type="button" class="carrito__quitar" @click="vaciar">Vaciar carrito</button>
+      </div>
     </template>
-    <template v-else>
+    <div v-else class="carrito__vacio" data-testid="carrito-vacio">
       <p>Tu carrito está vacío.</p>
-      <NuxtLink to="/productos">Ver productos</NuxtLink>
-    </template>
+      <NuxtLink to="/productos" class="carrito__continuar">Ver productos</NuxtLink>
+    </div>
   </section>
 </template>
 
@@ -146,6 +157,40 @@ onMounted(revisar)
   text-decoration: underline;
   font: inherit;
   cursor: pointer;
+}
+.carrito__nota {
+  margin-top: 0;
+  color: var(--text-muted);
+}
+.carrito__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.carrito__continuar {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control);
+  padding: 0 var(--space-6, 2rem);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.carrito__continuar:disabled {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.carrito__vacio {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
 }
 .carrito__aviso {
   padding: var(--space-2) var(--space-3);

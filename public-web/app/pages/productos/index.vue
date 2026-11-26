@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { conservarCompatibles, type LineaValidada } from '../../utils/carrito'
 import {
   filtrosDesdeRuta,
   hayFiltros,
@@ -57,6 +58,59 @@ const limpiar = () => navigateTo('/productos')
 
 // PUB-019: "Agregar" pone la cantidad mínima de la unidad; la ficha (PUB-020) permite elegir otra.
 const carrito = useCarrito()
+
+// PUB-024: cambiar de sucursal con productos en el carrito pide confirmación explícita.
+const pendiente = ref<string | null>(null)
+const revisandoCambio = ref(false)
+const quitadas = ref<string[]>([])
+const nombrePendiente = computed(() => sucursales.value.find((s) => s.id === pendiente.value)?.nombre ?? '')
+
+function alElegir(id: string) {
+  const c = carrito.carrito.value
+  if (c.lineas.length > 0 && c.sucursalId && c.sucursalId !== id) {
+    pendiente.value = id
+    return
+  }
+  elegir(id)
+}
+
+async function conservar() {
+  const id = pendiente.value
+  if (!id) return
+  revisandoCambio.value = true
+  try {
+    const c = carrito.carrito.value
+    const r = await $fetch<{ lineas: LineaValidada[] }>('/api/cart/validate', {
+      method: 'POST',
+      body: { sucursal: id, lineas: c.lineas.map((l) => ({ slug: l.slug, cantidad: l.cantidad, precio: l.precio })) },
+    })
+    const resultado = conservarCompatibles(c, id, r.lineas)
+    carrito.reemplazar(resultado.carrito)
+    quitadas.value = resultado.quitadas
+    elegir(id)
+    pendiente.value = null
+  } catch {
+    quitadas.value = []
+    agregado.value = 'No pudimos revisar tu carrito. Intenta de nuevo o elige vaciarlo.'
+  } finally {
+    revisandoCambio.value = false
+  }
+}
+
+function vaciarYCambiar() {
+  const id = pendiente.value
+  if (!id) return
+  carrito.reemplazar({ sucursalId: id, lineas: [] })
+  quitadas.value = []
+  elegir(id)
+  pendiente.value = null
+}
+
+function cancelarCambio() {
+  pendiente.value = null
+  // La sucursal no cambia: se vuelve al catálogo de la actual.
+  if (actual.value) pedir.value = false
+}
 const agregado = ref('')
 function agregar(p: ProductoResumen) {
   carrito.agregar({
@@ -87,8 +141,23 @@ onMounted(cargar)
       v-if="lista && pedir"
       :sucursales="sucursales"
       :actual="actual?.id"
-      @elegir="elegir"
+      @elegir="alElegir"
     />
+    <DialogoCambioSucursal
+      :abierto="pendiente !== null"
+      :sucursal="nombrePendiente"
+      :productos="carrito.carrito.value.lineas.length"
+      :trabajando="revisandoCambio"
+      @conservar="conservar"
+      @vaciar="vaciarYCambiar"
+      @cancelar="cancelarCambio"
+    />
+    <div v-if="quitadas.length" class="catalogo__quitadas" role="status" data-testid="quitadas">
+      <p>Cambiamos de sucursal. Estos productos no están disponibles aquí y los quitamos del carrito:</p>
+      <ul>
+        <li v-for="n in quitadas" :key="n">{{ n }}</li>
+      </ul>
+    </div>
     <template v-else>
       <FiltrosCatalogo
         :filtros="filtros"
@@ -162,6 +231,11 @@ onMounted(cargar)
   .catalogo__rejilla {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+.catalogo__quitadas {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
 }
 .catalogo__total {
   color: var(--text-muted);

@@ -189,6 +189,7 @@ public static class AlmacenamientoServicios
         services.AddSingleton(opciones);
         services.AddSingleton<IAlmacenamiento>(sp => new AlmacenamientoConReintentos(
             interno, opciones.Esperas, sp.GetRequiredService<ILogger<AlmacenamientoConReintentos>>(), sp.GetService<TimeProvider>()));
+        services.AddScoped<ProcesadorImagenes>();
         return services;
     }
 }
