@@ -9,11 +9,13 @@ namespace Sitio.Integration.Tests.Api;
 [Collection(PostgreSqlApiCollection.Name)]
 public class EmpresasContenidoApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db)
 {
+    private static string LetrasAleatorias(int n) => new([.. Enumerable.Range(0, n).Select(_ => (char)('A' + Random.Shared.Next(26)))]);
+
     private const string Admin = "/api/admin";
 
     private static string Rfc(int longitud)
     {
-        var letras = new string([.. Guid.NewGuid().ToString("N").Where(char.IsLetter).Select(char.ToUpperInvariant).Take(longitud - 9)]).PadRight(longitud - 9, 'X');
+        var letras = LetrasAleatorias(longitud - 9);
         return letras + "150312AB1";
     }
 

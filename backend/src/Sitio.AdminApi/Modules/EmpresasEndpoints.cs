@@ -145,6 +145,74 @@ public static class EmpresasEndpoints
         sucursales.MapGet("/{id:guid}/almacenes", async (Guid id, SitioDbContext db, CancellationToken ct) =>
             TypedResults.Ok((await AlmacenesAsync(db, [id], ct)).GetValueOrDefault(id, [])));
 
+        // API-014: almacenes adicionales (A02, A03…). El A01 lo crea la BD con la sucursal.
+        sucursales.MapPost("/{id:guid}/almacenes", async Task<IResult> (Guid id, GuardarAlmacen cmd, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Sucursales.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) is not { } sucursal)
+            {
+                return ApiResults.NoEncontrado("La sucursal no existe.");
+            }
+
+            if (!sucursal.Activa)
+            {
+                throw new BusinessRuleException("sucursal_inactiva", "No se agregan almacenes a una sucursal inactiva.");
+            }
+
+            var almacen = new Almacen(id, Normalizar.Mayusculas(cmd.Codigo)!, Normalizar.Texto(cmd.Nombre)!);
+            db.Almacenes.Add(almacen);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Created($"{AdminEndpoints.Prefix}/almacenes/{almacen.Id}", Almacen(almacen));
+        }).WithValidation<GuardarAlmacen>();
+
+        var almacenes = admin.MapGroup("/almacenes").WithTags("sucursales");
+
+        // Solo se renombra: el código y la sucursal no cambian (DB-015).
+        almacenes.MapPut("/{id:guid}", async Task<IResult> (Guid id, RenombrarAlmacen cmd, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Almacenes.SingleOrDefaultAsync(a => a.Id == id, ct) is not { } almacen)
+            {
+                return ApiResults.NoEncontrado("El almacén no existe.");
+            }
+
+            almacen.Renombrar(Normalizar.Texto(cmd.Nombre)!);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(Almacen(almacen));
+        }).WithValidation<RenombrarAlmacen>();
+
+        almacenes.MapPost("/{id:guid}/desactivar", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Almacenes.SingleOrDefaultAsync(a => a.Id == id, ct) is not { } almacen)
+            {
+                return ApiResults.NoEncontrado("El almacén no existe.");
+            }
+
+            if (almacen.EsPrincipal && await db.Sucursales.AnyAsync(s => s.Id == almacen.SucursalId && s.Activa, ct))
+            {
+                throw new BusinessRuleException("almacen_principal", "El almacén principal no se desactiva mientras la sucursal esté activa.");
+            }
+
+            if (await db.Existencias.AnyAsync(e => e.AlmacenId == id && (e.Stock > 0 || e.Reservado > 0), ct))
+            {
+                throw new BusinessRuleException("almacen_con_existencias", "El almacén tiene existencias o apartados; muévelos antes de desactivarlo.");
+            }
+
+            almacen.CambiarEstado(false);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(Almacen(almacen));
+        });
+
+        almacenes.MapPost("/{id:guid}/activar", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
+        {
+            if (await db.Almacenes.SingleOrDefaultAsync(a => a.Id == id, ct) is not { } almacen)
+            {
+                return ApiResults.NoEncontrado("El almacén no existe.");
+            }
+
+            almacen.CambiarEstado(true);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(Almacen(almacen));
+        });
+
         return admin;
     }
 
@@ -211,6 +279,8 @@ public static class EmpresasEndpoints
             .GroupBy(a => a.SucursalId)
             .ToDictionary(g => g.Key, g => g.Select(a => new AlmacenResponse(a.Id, a.Codigo, a.Nombre, a.EsPrincipal, a.Activo)).ToList());
     }
+
+    private static AlmacenResponse Almacen(Almacen a) => new(a.Id, a.Codigo, a.Nombre, a.EsPrincipal, a.Activo);
 
     private static EmpresaResponse Respuesta(Empresa e) => new(
         e.Id, e.Abreviatura, e.RazonSocial, e.NombreComercial, TiposPersona.Texto(e.TipoPersona), e.Rfc, e.RegimenFiscal,

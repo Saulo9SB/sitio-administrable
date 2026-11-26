@@ -116,3 +116,11 @@ public sealed class GuardarAlmacenValidator : AbstractValidator<GuardarAlmacen>
         RuleFor(x => Normalizar.Texto(x.Nombre)).TextoObligatorio(1, Almacen.NombreMaxLength).OverridePropertyName("nombre");
     }
 }
+
+public sealed record RenombrarAlmacen(string? Nombre);
+
+public sealed class RenombrarAlmacenValidator : AbstractValidator<RenombrarAlmacen>
+{
+    public RenombrarAlmacenValidator() =>
+        RuleFor(x => Normalizar.Texto(x.Nombre)).TextoObligatorio(1, Almacen.NombreMaxLength).OverridePropertyName("nombre");
+}

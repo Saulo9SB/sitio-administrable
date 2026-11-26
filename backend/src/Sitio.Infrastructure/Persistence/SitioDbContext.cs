@@ -75,6 +75,8 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : I
 
     public DbSet<Existencia> Existencias => Set<Existencia>();
 
+    public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();
+
     public DbSet<Rol> Roles => Set<Rol>();
 
     public DbSet<Permiso> Permisos => Set<Permiso>();

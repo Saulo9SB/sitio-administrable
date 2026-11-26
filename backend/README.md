@@ -240,6 +240,12 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
 - **Encargado.** `sucursal.encargado_id` es FK a `usuario`.
 - **Bitácora.** `PasswordHash`, `SecurityStamp` y `ConcurrencyStamp` llevan `[NoAuditar]`: nunca llegan a `audit_log`.
 
+**Movimientos de inventario (DB-024).** `movimiento_inventario` es la historia de cada existencia: sucursal, almacén, producto, tipo, cantidad, motivo, usuario, pedido y fecha. Los tipos son `entrada`, `ajuste`, `reserva`, `liberacion`, `venta` y `entrega`.
+
+- **Cantidades.** Solo un ajuste puede restar, ningún movimiento vale cero y un ajuste lleva motivo.
+- **Almacén y sucursal.** El almacén debe ser de la sucursal (`ck_movimiento_almacen_sucursal`).
+- **Solo agregar.** Igual que `audit_log`: un trigger rechaza UPDATE, DELETE y TRUNCATE (`23001`), y `rol_admin_api` no tiene esos privilegios (`42501`).
+
 **Existencias (DB-023, D-42).** `existencia` tiene una fila por producto y almacén, con `stock`, `reservado` y `minimo` (`numeric(12,3)`).
 
 - **Reglas en la BD.** Todas las cantidades son ≥ 0, y `reservado` nunca supera a `stock`.
@@ -318,6 +324,8 @@ Todos van bajo `/api/admin`.
 | `/empresas/{id}/desactivar`, `/empresas/{id}/activar` | POST | Con sucursales activas → 409 `empresa_con_sucursales_activas`, que lista las sucursales en `sucursales` |
 | `/sections/{id}/visibility` | POST `{ visible }` | Mostrar una sección sin imágenes → 409 `seccion_sin_imagenes` |
 | `/imagenes/validar` | POST multipart (`archivo`, `uso` = hero, seccion, producto o logo) | Revisa la firma real (JPG, PNG o WebP), que pese ≤ 5 MB y el ancho mínimo (1600 para hero, 800 para sección y producto, 200 para logo). Responde 400 con `formato_invalido`, `archivo_muy_grande` o `imagen_muy_pequena`. Las dimensiones se leen de la cabecera, sin decodificar la imagen |
+| `/sucursales/{id}/almacenes` | GET, POST | Almacenes adicionales (A02, A03…); el código va en mayúsculas, es único por sucursal y A01 está reservado |
+| `/almacenes/{id}` | PUT (renombrar), POST `/desactivar`, POST `/activar` | El A01 no se desactiva con la sucursal activa (409 `almacen_principal`). Con existencias o apartados → 409 `almacen_con_existencias` |
 
 **Cómo está organizado.**
 
@@ -335,7 +343,36 @@ Todos van bajo `/api/admin`.
 - **Qué guarda.** En un cambio guarda solo las columnas que cambiaron; si no cambió nada, no escribe.
 - **Qué nunca guarda.** Las columnas de auditoría ni las propiedades marcadas con `[NoAuditar]`, como hashes y secretos.
 
-> ⚠️ **Sin autenticación todavía.** SEC-001 y SEC-007 agregan la sesión y los permisos al grupo `/api/admin`. Hasta entonces la API solo corre en localhost.
+## Sesión (SEC-001, SEC-002)
+
+Todo `/api/admin` exige sesión, salvo `POST /auth/login`. Los permisos por acción (403) llegan con SEC-007.
+
+**Cookie de sesión (`sitio.sesion`).** Es de ASP.NET Identity (`AddIdentityCore<Usuario>` + `AddIdentityCookies`) y es:
+
+- `HttpOnly`;
+- `Secure` siempre (`CookieSecurePolicy.Always`);
+- `SameSite=Strict`;
+- con expiración **deslizante** de 30 minutos (`Auth:SesionMinutos`).
+
+**Respuestas sin sesión o sin permiso.** Es una API para una SPA: sin sesión responde **401** y sin permiso **403**, nunca una redirección.
+
+**Endpoints.**
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /auth/login` `{ correo, contrasena }` | 200 con la sesión y la cookie |
+| `POST /auth/logout` | 204 |
+| `GET /auth/me` | Nombre, correo, rol, si es Administrador, sucursal y permisos |
+
+**Protección contra fuerza bruta.**
+
+- Correo inexistente, contraseña incorrecta, usuario inactivo o bloqueado dan el **mismo 401 con el mismo mensaje**: no se revela si el correo existe.
+- **5 fallos seguidos bloquean la cuenta 15 minutos.**
+- Más de **10 intentos de login por minuto desde una IP** → **429** (`Auth:LoginPorMinuto`).
+
+**Claims de la sesión.** `rol`, `es_administrador`, `sucursal_id` y un `permiso` por cada permiso; el Administrador tiene todos. `updated_by` y `audit_log.usuario` quedan con el correo del usuario.
+
+**Pruebas.** `AdminApiDbTestBase` crea un Administrador de pruebas con `UserManager` e inicia sesión por HTTPS, porque la cookie es `Secure`.
 
 ## Health check (INF-015)
 

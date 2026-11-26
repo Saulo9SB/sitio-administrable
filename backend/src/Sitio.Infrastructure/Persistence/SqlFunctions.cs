@@ -374,7 +374,7 @@ public static class SqlFunctions
                 END IF;
                 RETURN OLD;
             END IF;
-            IF (TG_OP = 'INSERT' AND NEW.es_sistema AND EXISTS (SELECT 1 FROM rol WHERE es_sistema))
+            IF (TG_OP = 'INSERT' AND NEW.es_sistema AND EXISTS (SELECT 1 FROM rol WHERE es_sistema AND id <> NEW.id))
                OR (TG_OP = 'UPDATE' AND NEW.es_sistema IS DISTINCT FROM OLD.es_sistema)
                OR (TG_OP = 'UPDATE' AND OLD.es_sistema AND NOT NEW.activo) THEN
                 RAISE EXCEPTION 'El rol Administrador es único, viene de fábrica y no se desactiva.'
@@ -393,6 +393,49 @@ public static class SqlFunctions
         DROP FUNCTION proteger_rol_sistema();
         DROP TRIGGER tg_usuario_sucursal ON usuario;
         DROP FUNCTION validar_sucursal_usuario();
+        """;
+
+    /// <summary>
+    /// DB-024: movimientos de inventario solo-inserción (mismo trato que audit_log) y el almacén
+    /// debe ser de la sucursal del movimiento.
+    /// </summary>
+    public const string CreateReglasMovimiento =
+        """
+        CREATE FUNCTION impedir_modificar_movimiento() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'Los movimientos de inventario solo se agregan; para corregir, registra un ajuste.'
+                USING ERRCODE = 'restrict_violation';
+        END;
+        $$;
+        CREATE TRIGGER tg_movimiento_solo_agregar BEFORE UPDATE OR DELETE ON movimiento_inventario
+            FOR EACH ROW EXECUTE FUNCTION impedir_modificar_movimiento();
+        CREATE TRIGGER tg_movimiento_no_vaciar BEFORE TRUNCATE ON movimiento_inventario
+            FOR EACH STATEMENT EXECUTE FUNCTION impedir_modificar_movimiento();
+
+        CREATE FUNCTION validar_almacen_movimiento() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM almacen WHERE id = NEW.almacen_id AND sucursal_id = NEW.sucursal_id) THEN
+                RAISE EXCEPTION 'El almacén no pertenece a la sucursal del movimiento.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_movimiento_almacen_sucursal';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_movimiento_almacen_sucursal BEFORE INSERT ON movimiento_inventario
+            FOR EACH ROW EXECUTE FUNCTION validar_almacen_movimiento();
+
+        REVOKE UPDATE, DELETE, TRUNCATE ON movimiento_inventario FROM rol_admin_api;
+        """;
+
+    public const string DropReglasMovimiento =
+        """
+        DROP TRIGGER tg_movimiento_almacen_sucursal ON movimiento_inventario;
+        DROP FUNCTION validar_almacen_movimiento();
+        DROP TRIGGER tg_movimiento_no_vaciar ON movimiento_inventario;
+        DROP TRIGGER tg_movimiento_solo_agregar ON movimiento_inventario;
+        DROP FUNCTION impedir_modificar_movimiento();
         """;
 
     /// <summary>DB-033: la bitácora solo crece. Nadie la edita, la borra ni la vacía.</summary>

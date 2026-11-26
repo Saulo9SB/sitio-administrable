@@ -35,6 +35,9 @@ builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>(); // auditorí
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSitioHealthChecks(connectionString!);
 
+// ---- Sesión (SEC-001/SEC-002): Identity con cookie segura, bloqueo y límite de intentos de login.
+builder.Services.AddSitioAutenticacion(builder.Configuration);
+
 // ---- CORS (SEC-011): solo los orígenes configurados (el admin-web).
 const string AdminWebCorsPolicy = "admin-web";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -90,12 +93,16 @@ else
 
 app.UseHttpsRedirection();
 app.UseCors(AdminWebCorsPolicy);
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapSitioHealthChecks();
-// /api/admin/*: cada módulo agrega aquí sus endpoints.
-// ⚠️ Aún sin autenticación: SEC-001/SEC-007 agregan RequireAuthorization a este grupo.
-// Mientras tanto la API solo corre en localhost (sin despliegue hasta el final del proyecto).
+// /api/admin/*: cada módulo agrega aquí sus endpoints. Todo exige sesión (SEC-001) salvo el
+// login; los permisos por acción llegan con SEC-007.
 app.MapAdminApi()
+    .RequireAuthorization()
+    .MapAuth()
     .MapContenido()
     .MapConfiguracion()
     .MapCatalogos()

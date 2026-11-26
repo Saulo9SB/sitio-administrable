@@ -34,10 +34,16 @@ public sealed class AdminApiFactory(IReadOnlyDictionary<string, string?> setting
 
     public static AdminApiFactory WithoutDatabase() => With(UnusedConnectionString);
 
-    public static AdminApiFactory With(string? connectionString) => new(new Dictionary<string, string?>
+    /// <summary>
+    /// API con la BD indicada. El límite de login por IP (SEC-002) se sube para que las pruebas,
+    /// que inician sesión una vez por prueba desde la misma IP, no reciban 429; la prueba del
+    /// límite usa su propio valor.
+    /// </summary>
+    public static AdminApiFactory With(string? connectionString, int loginPorMinuto = 100_000) => new(new Dictionary<string, string?>
     {
         ["ConnectionStrings:Sitio"] = connectionString,
         ["Cors:AllowedOrigins:0"] = AllowedOrigin,
+        ["Auth:LoginPorMinuto"] = loginPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture),
     });
 
     /// <summary>Cliente HTTPS con un host que no es localhost (HSTS excluye localhost).</summary>

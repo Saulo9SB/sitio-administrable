@@ -20,7 +20,7 @@ public class ContenidoYConfiguracionApiTests(PostgreSqlFixture db) : AdminApiDbT
             HttpStatusCode.OK);
 
         Assert.Equal("Florería Pétalos", json.GetProperty("title").GetString());
-        Assert.Equal("system", json.GetProperty("modificado").GetProperty("updatedBy").GetString());
+        Assert.Equal(CorreoAdmin, json.GetProperty("modificado").GetProperty("updatedBy").GetString());
 
         var leido = await JsonAsync(await Client.GetAsync($"{Admin}/home"), HttpStatusCode.OK);
         Assert.Equal("Florería Pétalos", leido.GetProperty("title").GetString());

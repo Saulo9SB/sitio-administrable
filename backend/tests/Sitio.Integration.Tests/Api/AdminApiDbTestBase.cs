@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Sitio.Integration.Tests.Database;
 
 namespace Sitio.Integration.Tests.Api;
@@ -23,10 +24,55 @@ public sealed class PostgreSqlApiCollection : ICollectionFixture<PostgreSqlFixtu
 /// </summary>
 public abstract class AdminApiDbTestBase(PostgreSqlFixture db) : SchemaTestBase(db), IDisposable
 {
+    public const string CorreoAdmin = "admin.pruebas@sitio.test";
+    public const string ClaveAdmin = "Prueba-Segura-2026!";
+
     private AdminApiFactory? factory;
     private HttpClient? client;
 
-    protected HttpClient Client => client ??= (factory ??= AdminApiFactory.With(Db.ConnectionString)).CreateClient();
+    protected AdminApiFactory Factory => factory ??= AdminApiFactory.With(Db.ConnectionString);
+
+    /// <summary>Cliente HTTPS (la cookie de sesión es Secure) con sesión de Administrador (SEC-001).</summary>
+    protected HttpClient Client => client ??= ClienteConSesionAsync(Factory).GetAwaiter().GetResult();
+
+    /// <summary>Cliente HTTPS sin sesión, que guarda cookies.</summary>
+    protected static HttpClient ClienteAnonimo(AdminApiFactory api) =>
+        api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true,
+        });
+
+    /// <summary>Crea (una vez por esquema) el Administrador de pruebas e inicia sesión con él.</summary>
+    protected static async Task<HttpClient> ClienteConSesionAsync(AdminApiFactory api, string correo = CorreoAdmin, string clave = ClaveAdmin)
+    {
+        await AsegurarUsuarioAsync(api, correo, clave, esAdministrador: true);
+        var http = ClienteAnonimo(api);
+        var login = await http.PostAsJsonAsync("/api/admin/auth/login", new { correo, contrasena = clave });
+        Assert.True(login.IsSuccessStatusCode, $"No se pudo iniciar sesión de prueba: {(int)login.StatusCode} {await login.Content.ReadAsStringAsync()}");
+        return http;
+    }
+
+    /// <summary>Usuario de prueba con Identity (contraseña con hash real). Sin sucursal solo puede ser Administrador.</summary>
+    protected static async Task AsegurarUsuarioAsync(AdminApiFactory api, string correo, string clave, bool esAdministrador, Guid? sucursalId = null, bool activo = true)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<Sitio.Infrastructure.Identity.Usuario>>();
+        if (await users.FindByEmailAsync(correo) is not null)
+        {
+            return;
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<Sitio.Infrastructure.Persistence.SitioDbContext>();
+        var rol = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+            db.Roles, r => esAdministrador ? r.EsSistema : r.Nombre == "Vendedor");
+        var usuario = new Sitio.Infrastructure.Identity.Usuario
+        {
+            Nombre = "Persona de prueba", UserName = correo, Email = correo, RolId = rol.Id, SucursalId = sucursalId, Activo = activo,
+        };
+        var creado = await users.CreateAsync(usuario, clave);
+        Assert.True(creado.Succeeded, string.Join("; ", creado.Errors.Select(e => e.Description)));
+    }
 
     public void Dispose()
     {
