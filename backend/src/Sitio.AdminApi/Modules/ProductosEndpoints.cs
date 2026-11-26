@@ -14,6 +14,8 @@ namespace Sitio.AdminApi.Modules;
 /// <summary>
 /// Productos del catálogo (<c>/api/admin/products</c>, permisos productos.ver / productos.editar).
 /// API-032: alta rápida en borrador con nombre e imagen principal (RN-PR01); el SKU lo asigna la BD.
+/// La lista (API-037) está en <see cref="ProductosLista"/>; detalle, edición y estados (API-033 a API-035)
+/// en <see cref="ProductosEdicion"/>.
 /// </summary>
 public static class ProductosEndpoints
 {
@@ -105,6 +107,8 @@ public static class ProductosEndpoints
         .DisableAntiforgery()
         .WithTags("productos");
 
+        admin.MapProductosLista();
+        admin.MapProductosEdicion();
         return admin;
     }
 

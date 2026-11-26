@@ -38,6 +38,8 @@ public static class DbConstraintErrors
         ["ck_producto_publicado_categoria"] = ("producto_sin_categoria_activa", "Un producto publicado necesita una categoría principal activa."),
         ["ck_producto_publicable"] = ("producto_incompleto", "Un producto publicado no puede quedarse sin un dato obligatorio."),
         ["ux_producto_nombre_activo"] = ("nombre_duplicado", "Ya existe un producto con ese nombre."),
+        ["ix_producto_codigo_barras"] = ("codigo_barras_duplicado", "Ese código de barras ya es de otro producto."),
+        ["ix_producto_slug"] = ("producto_slug_duplicado", "Ya existe un producto con ese slug."),
         ["ck_producto_imagen_maximo"] = ("limite_imagenes", "Un producto puede tener como máximo 5 imágenes."),
         ["ck_section_image_maximo"] = ("limite_imagenes", "Una sección admite como máximo 30 imágenes."),
     };
