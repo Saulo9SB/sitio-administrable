@@ -335,6 +335,8 @@ Todos van bajo `/api/admin`.
 | `/categories` | GET, GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | Slug generado del nombre. Con productos publicados no se desactiva (409 `categoria_con_productos`); al desactivarla sale del menú |
 | `/payment-methods/{clave}` | PUT | Activar o desactivar y ajustar el vencimiento. Siempre queda al menos uno activo (409 `ultimo_metodo_activo`); SPEI exige sus datos (409 `spei_sin_datos`) |
 | `/users` | GET `?q=&pagina=&tamano=`, POST | Lista con rol, sucursal, estado, MFA y último acceso. Crear (API-004): correo único (409 `email_duplicado`). Si no es Administrador, exige una sucursal activa (400 `sucursalId`). Devuelve la **contraseña temporal una sola vez** y el usuario debe cambiarla al entrar |
+| `/users/{id}/deactivate`, `/users/{id}/activate` | POST | Nadie se desactiva a sí mismo (409 `no_auto_desactivar`) y siempre queda un Administrador activo (409 `ultimo_admin`). Desactivar cierra sus sesiones |
+| `/users/{id}/reset-password` | POST | Nueva contraseña temporal, que se devuelve una vez. Obliga a cambiarla al entrar y cierra sus sesiones. La propia se cambia en `/auth/change-password` |
 | `/roles` | GET, POST, PUT `/{id}`, PUT `/{id}/permissions`, DELETE `/{id}` | El Administrador no se edita ni se elimina (409 `rol_protegido`). Los permisos deben existir (400). Cambiar permisos cierra las sesiones de los usuarios del rol. Un rol con usuarios no se elimina (409 `rol_con_usuarios`) |
 | `/permisos` | GET | Lista fija de permisos con su descripción |
 | `/audit` | GET `?entidad=&id=&desde=&pagina=&tamano=` | Bitácora paginada, más reciente primero. Tamaño máximo 200 |
@@ -427,6 +429,12 @@ dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx -
 - **Claims siempre frescos.** Si la sesión sigue válida, los claims (rol, sucursal, permisos) se regeneran desde la BD. Así, un cambio de rol o de sucursal aplica en la siguiente petición y un claim manipulado no concede nada.
 - **Al cambiar los permisos de un rol,** se renueva el stamp de todos sus usuarios.
 - ⚠️ `ConfigureApplicationCookie` asigna solo `OnRedirectToLogin` y `OnRedirectToAccessDenied`. Reemplazar `Events` completo desconectaba este validador.
+
+**Filtro por sucursal (SEC-009).** `SitioDbContext` aplica filtros globales con la sucursal del usuario (`IFiltroSucursal`). En la API sale de los claims (`FiltroSucursalHttp`), que se revalidan contra la BD en cada petición.
+
+- **Qué filtra.** Un usuario que no es Administrador solo ve su `sucursal`, sus `almacen`, sus `movimiento_inventario` y las `existencia` de sus almacenes, aunque el endpoint olvide filtrar.
+- **Sin filtro.** El Administrador y los procesos de sistema (migraciones y pruebas).
+- **Saltarse el filtro.** `IgnoreQueryFilters()` solo se permite con el comentario `SEC-009: revisado` en la misma línea o en la anterior; `IgnoreQueryFiltersTests` lo verifica.
 
 **MFA obligatorio para el Administrador (SEC-006).** Mientras no active MFA, su sesión solo sirve para enrolarse, cambiar la contraseña, consultar su sesión y salir. Lo demás responde **403** `mfa_obligatorio`. En pruebas y desarrollo se apaga con `Auth:MfaObligatorioAdministrador=false`.
 

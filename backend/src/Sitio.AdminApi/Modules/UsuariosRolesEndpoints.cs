@@ -38,7 +38,9 @@ public static class UsuariosRolesEndpoints
     public static RouteGroupBuilder MapUsuariosRoles(this RouteGroupBuilder admin)
     {
         ArgumentNullException.ThrowIfNull(admin);
-        MapUsuarios(admin.MapGroup("/users").WithTags("usuarios"));
+        var grupoUsuarios = admin.MapGroup("/users").WithTags("usuarios");
+        MapUsuarios(grupoUsuarios);
+        MapEstadoYContrasena(grupoUsuarios);
         MapRoles(admin.MapGroup("/roles").WithTags("usuarios"));
         admin.MapGet("/permisos", () => TypedResults.Ok(Permisos.Todos.Select(p => new { clave = p.Clave, descripcion = p.Descripcion })))
             .WithTags("usuarios");
@@ -118,6 +120,72 @@ public static class UsuariosRolesEndpoints
 
             var respuesta = (await RespuestasAsync(db, [usuario], ct))[0];
             return TypedResults.Created($"{AdminEndpoints.Prefix}/users/{usuario.Id}", new UsuarioCreado(respuesta, temporal));
+        });
+    }
+
+    private static void MapEstadoYContrasena(RouteGroupBuilder usuarios)
+    {
+        // API-005: nadie se desactiva a sí mismo y siempre queda un Administrador activo. Desactivar
+        // cambia el security stamp: la sesión abierta del usuario se cierra en su siguiente petición.
+        usuarios.MapPost("/{id:guid}/deactivate", async Task<IResult> (Guid id, System.Security.Claims.ClaimsPrincipal yo,
+            SitioDbContext db, UserManager<Usuario> users, CancellationToken ct) =>
+        {
+            if (await users.FindByIdAsync(id.ToString()) is not { } usuario)
+            {
+                return ApiResults.NoEncontrado("El usuario no existe.");
+            }
+
+            if (users.GetUserId(yo) == id.ToString())
+            {
+                throw new BusinessRuleException("no_auto_desactivar", "No puedes desactivar tu propio usuario.");
+            }
+
+            var rolAdmin = await db.Roles.AsNoTracking().SingleAsync(r => r.EsSistema, ct);
+            if (usuario.Activo && usuario.RolId == rolAdmin.Id
+                && !await db.Users.AnyAsync(u => u.Id != id && u.Activo && u.RolId == rolAdmin.Id, ct))
+            {
+                throw new BusinessRuleException("ultimo_admin", "Es el último Administrador activo; activa o crea otro antes.");
+            }
+
+            usuario.Activo = false;
+            await users.UpdateAsync(usuario);
+            await users.UpdateSecurityStampAsync(usuario);
+            return TypedResults.Ok((await RespuestasAsync(db, [usuario], ct))[0]);
+        });
+
+        usuarios.MapPost("/{id:guid}/activate", async Task<IResult> (Guid id, SitioDbContext db, UserManager<Usuario> users, CancellationToken ct) =>
+        {
+            if (await users.FindByIdAsync(id.ToString()) is not { } usuario)
+            {
+                return ApiResults.NoEncontrado("El usuario no existe.");
+            }
+
+            usuario.Activo = true;
+            await users.UpdateAsync(usuario);
+            return TypedResults.Ok((await RespuestasAsync(db, [usuario], ct))[0]);
+        });
+
+        // API-006: restablecer la contraseña de otro usuario. Genera una temporal (se muestra una vez),
+        // obliga a cambiarla al entrar y cierra sus sesiones abiertas. La propia se cambia en /auth/change-password.
+        usuarios.MapPost("/{id:guid}/reset-password", async Task<IResult> (Guid id, SitioDbContext db, UserManager<Usuario> users, CancellationToken ct) =>
+        {
+            if (await users.FindByIdAsync(id.ToString()) is not { } usuario)
+            {
+                return ApiResults.NoEncontrado("El usuario no existe.");
+            }
+
+            var temporal = ContrasenaTemporal();
+            var token = await users.GeneratePasswordResetTokenAsync(usuario);
+            var resultado = await users.ResetPasswordAsync(usuario, token, temporal);
+            if (!resultado.Succeeded)
+            {
+                throw new BusinessRuleException("restablecer_fallo", string.Join(" ", resultado.Errors.Select(e => e.Description)));
+            }
+
+            usuario.DebeCambiarContrasena = true;
+            await users.UpdateAsync(usuario);
+            await users.UpdateSecurityStampAsync(usuario);
+            return TypedResults.Ok(new UsuarioCreado((await RespuestasAsync(db, [usuario], ct))[0], temporal));
         });
     }
 

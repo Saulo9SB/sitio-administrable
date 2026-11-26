@@ -28,6 +28,7 @@ configurarHttp({
     const desde = router.currentRoute.value.fullPath
     void router.push({ name: 'login', query: desde === '/' ? {} : { desde } })
   },
+  alMfaObligatorio: () => void router.push({ name: 'mfa' }),
 })
 
 app.mount('#app')

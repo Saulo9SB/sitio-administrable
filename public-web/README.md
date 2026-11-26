@@ -164,6 +164,14 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
 - **`ErrorServicio.vue`** aparece si `/api/page` falla: mensaje amable, "Reintentar" y el contacto guardado de una visita anterior, dentro del layout (encabezado y menú siguen funcionando).
 - **`app/error.vue`** atiende cualquier otro error con un mensaje amable y reintento, o "Ir al inicio" en un 404. Nunca deja la pantalla en blanco.
 
+## Aviso de privacidad y SEO (PUB-010, PUB-011)
+
+- **`/aviso-de-privacidad`.** Muestra el texto de `v_public_aviso_privacidad` (`GET /api/aviso-privacidad`, con caché de 5 minutos) como texto con sus saltos de línea, nunca como HTML. Sin texto responde 404, y el footer solo enlaza la página si el aviso existe (`hasPrivacyNotice`).
+- **SEO del Home.**
+  - `useSeoMeta` pone título, descripción y Open Graph, con la imagen del hero en 1600 px.
+  - `twitter:card` es `summary_large_image` si hay hero.
+  - El JSON-LD `LocalBusiness` (`utils/seo.ts`) omite los campos vacíos y escapa `<`. El plugin de CSP le pone nonce como a todo `<script>`.
+
 ## Pruebas
 
 - Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.

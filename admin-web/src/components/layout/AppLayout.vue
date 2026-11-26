@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 
@@ -34,7 +34,18 @@ async function salir() {
         @click="menuMovilAbierto = true"
       />
       <strong class="layout__marca">Administración del sitio</strong>
-      <span v-if="session.usuario" class="layout__usuario">{{ session.usuario.nombre }}</span>
+      <RouterLink
+        v-if="session.usuario"
+        :to="{ name: 'mfa' }"
+        class="layout__usuario"
+        data-testid="usuario-encabezado"
+      >
+        {{ session.usuario.nombre }} ·
+        {{
+          session.usuario.sucursalNombre ??
+          (session.usuario.esAdministrador ? 'Todas las sucursales' : '')
+        }}
+      </RouterLink>
       <Button
         v-if="session.usuario"
         label="Salir"

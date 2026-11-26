@@ -49,6 +49,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { titulo: 'Iniciar sesión', publica: true, sinLayout: true },
   },
   {
+    path: '/cuenta/seguridad',
+    name: 'mfa',
+    component: () => import('../views/MfaView.vue'),
+    meta: { titulo: 'Verificación en dos pasos' },
+  },
+  {
     path: '/cambiar-contrasena',
     name: 'cambiar-contrasena',
     component: () => import('../views/CambiarContrasenaView.vue'),

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Sitio.Application.Common;
 using Sitio.Domain.Auditoria;
 using Sitio.Domain.Content;
 using Sitio.Domain.Empresas;
@@ -19,8 +20,15 @@ namespace Sitio.Infrastructure.Persistence;
 /// Hereda de <c>IdentityUserContext</c> (DB-016): usuarios de ASP.NET Identity sin sus tablas de
 /// roles, porque cada usuario tiene un solo rol con permisos (doc 04 §11.4).
 /// </summary>
-public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : IdentityUserContext<Usuario, Guid>(options)
+public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFiltroSucursal filtroSucursal)
+    : IdentityUserContext<Usuario, Guid>(options)
 {
+    /// <summary>
+    /// SEC-009: sucursal del usuario actual (null = sin filtro). EF Core la lee en cada consulta como
+    /// parámetro, así que el mismo modelo sirve para todos los usuarios.
+    /// </summary>
+    public Guid? SucursalFiltro => filtroSucursal.SucursalId;
+
     public DbSet<RegimenFiscal> RegimenesFiscales => Set<RegimenFiscal>();
 
     public DbSet<UsoCfdi> UsosCfdi => Set<UsoCfdi>();
@@ -88,6 +96,15 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options) : I
         ArgumentNullException.ThrowIfNull(builder);
         base.OnModelCreating(builder);
         IdentityTablas.Renombrar(builder);
+
+        // SEC-009: un usuario que no es Administrador solo ve su sucursal, sus almacenes, sus
+        // existencias y sus movimientos, aunque el endpoint olvide filtrar. Saltarse el filtro
+        // (IgnoreQueryFilters) solo se permite en código marcado "SEC-009: revisado" (lo verifica una prueba).
+        builder.Entity<Sucursal>().HasQueryFilter(s => SucursalFiltro == null || s.Id == SucursalFiltro);
+        builder.Entity<Almacen>().HasQueryFilter(a => SucursalFiltro == null || a.SucursalId == SucursalFiltro);
+        builder.Entity<MovimientoInventario>().HasQueryFilter(m => SucursalFiltro == null || m.SucursalId == SucursalFiltro);
+        builder.Entity<Existencia>().HasQueryFilter(e =>
+            SucursalFiltro == null || Set<Almacen>().Any(a => a.Id == e.AlmacenId && a.SucursalId == SucursalFiltro));
         builder.ApplyConfigurationsFromAssembly(typeof(SitioDbContext).Assembly);
     }
 }

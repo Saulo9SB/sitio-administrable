@@ -12,6 +12,8 @@ export interface Sesion {
   rol: string
   esAdministrador: boolean
   sucursalId: string | null
+  /** Nombre de la sucursal del usuario (null para el Administrador, que ve todas). */
+  sucursalNombre: string | null
   debeCambiarContrasena: boolean
   mfaHabilitado: boolean
   permisos: string[]

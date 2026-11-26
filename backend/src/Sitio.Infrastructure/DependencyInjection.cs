@@ -34,6 +34,7 @@ public static class DependencyInjection
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
+        services.TryAddScoped<IFiltroSucursal, SinFiltroSucursal>();
         services.AddScoped<AuditingInterceptor>();
         services.AddScoped<AuditLogInterceptor>();
 

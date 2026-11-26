@@ -33,6 +33,7 @@ builder.Services.AddSerilog((services, logger) =>
 var connectionString = builder.Configuration.GetConnectionString(DependencyInjection.ConnectionStringName);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>(); // auditoría (DB-002): updated_by = usuario HTTP
+builder.Services.AddScoped<IFiltroSucursal, FiltroSucursalHttp>(); // SEC-009: filtro por sucursal
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSitioHealthChecks(connectionString!);
 

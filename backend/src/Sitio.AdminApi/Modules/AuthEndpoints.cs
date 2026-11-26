@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Sitio.AdminApi.Security;
 using Sitio.Infrastructure.Identity;
 
@@ -16,7 +17,7 @@ public sealed record CambiarContrasena(string? Actual, string? Nueva);
 public sealed record VerificarMfa(string? Codigo);
 
 public sealed record SesionResponse(
-    Guid Id, string Nombre, string Correo, string Rol, bool EsAdministrador, Guid? SucursalId,
+    Guid Id, string Nombre, string Correo, string Rol, bool EsAdministrador, Guid? SucursalId, string? SucursalNombre,
     bool DebeCambiarContrasena, bool MfaHabilitado, IReadOnlyList<string> Permisos);
 
 public sealed record EnrolamientoMfa(string ClaveCompartida, string UriOtpauth);
@@ -191,6 +192,10 @@ public static class AuthEndpoints
             principal.FindFirstValue(ClaimsSitio.Rol) ?? "",
             principal.FindFirstValue(ClaimsSitio.EsAdministrador) == "true",
             usuario.SucursalId,
+            usuario.SucursalId is { } s
+                ? signIn.Context.RequestServices.GetRequiredService<Sitio.Infrastructure.Persistence.SitioDbContext>()
+                    .Sucursales.AsNoTracking().Where(x => x.Id == s).Select(x => x.Nombre).FirstOrDefault()
+                : null,
             usuario.DebeCambiarContrasena,
             usuario.TwoFactorEnabled,
             [.. principal.FindAll(ClaimsSitio.Permiso).Select(c => c.Value)]);

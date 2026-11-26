@@ -7,9 +7,29 @@
 const { data: pagina, error, refresh } = await usePagina()
 const { imagesOrigin } = useRuntimeConfig().public
 
+// PUB-011: título, descripción, Open Graph (la imagen es el hero) y JSON-LD LocalBusiness.
+const { nombre } = useIdentidad()
+const urlSitio = useRequestURL().origin
+const imagenOg = computed(() =>
+  pagina.value?.home.heroImage && imagesOrigin ? urlImagen(imagesOrigin, pagina.value.home.heroImage.key, 1600) : undefined,
+)
+
+useSeoMeta({
+  title: () => pagina.value?.home.title,
+  description: () => pagina.value?.home.objective,
+  ogTitle: () => pagina.value?.home.title,
+  ogDescription: () => pagina.value?.home.objective,
+  ogType: 'website',
+  ogUrl: urlSitio,
+  ogImage: () => imagenOg.value,
+  ogImageAlt: () => pagina.value?.home.heroImage?.alt,
+  twitterCard: () => (imagenOg.value ? 'summary_large_image' : 'summary'),
+})
+
 useHead(() => ({
-  title: pagina.value?.home.title,
-  meta: pagina.value ? [{ name: 'description', content: pagina.value.home.objective }] : [],
+  script: pagina.value
+    ? [{ type: 'application/ld+json', innerHTML: jsonLdSeguro(jsonLdNegocio(pagina.value, nombre, imagesOrigin, urlSitio)) }]
+    : [],
 }))
 </script>
 

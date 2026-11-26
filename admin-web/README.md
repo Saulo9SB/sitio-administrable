@@ -112,6 +112,15 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **Botón "Salir".** Está en la barra superior y llama a `/auth/logout`.
 - **Modo sin login.** Si `VITE_DEV_PERMISSIONS` está definido en `npm run dev` (lo usan las pruebas E2E), la sesión se da por iniciada con esos permisos y no se llama a la API.
 
+## Seguridad de la cuenta (ADM-004, ADM-005)
+
+- **`/cuenta/seguridad`** activa la verificación en dos pasos.
+  - Muestra el QR, generado como SVG con `qrcode`, y la clave para capturarla a mano.
+  - Verifica el primer código; un código incorrecto muestra el error sin borrar lo escrito.
+  - Al terminar entrega los códigos de recuperación, que no se vuelven a mostrar.
+- **MFA obligatorio.** Si la API responde 403 `mfa_obligatorio` (SEC-006), el admin lleva a esa pantalla.
+- **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
+
 ## Pruebas de interfaz (Playwright)
 
 ```bash

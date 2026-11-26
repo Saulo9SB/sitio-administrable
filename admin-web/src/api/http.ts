@@ -51,6 +51,8 @@ export interface ManejadoresHttp {
   alNoAutorizado: () => void
   /** 403: el usuario no tiene permiso para esa acción. */
   alProhibido: (mensaje: string) => void
+  /** 403 mfa_obligatorio (SEC-006): el Administrador debe activar la verificación en dos pasos. */
+  alMfaObligatorio: () => void
 }
 
 const manejadores: ManejadoresHttp = {
@@ -59,6 +61,7 @@ const manejadores: ManejadoresHttp = {
     window.location.assign(`/login?desde=${desde}`)
   },
   alProhibido: () => {},
+  alMfaObligatorio: () => {},
 }
 
 /** Cambia qué pasa ante 401/403 (main.ts conecta el aviso; las pruebas, espías). */
@@ -136,7 +139,9 @@ export async function api<T>(ruta: string, opciones: OpcionesPeticion = {}): Pro
 
   // El login fallido también es 401, pero ahí no hay que redirigir a ningún lado.
   if (tipo === 'no-autorizado' && !ruta.startsWith('/auth/')) manejadores.alNoAutorizado()
-  if (tipo === 'prohibido') manejadores.alProhibido('No tienes permiso para hacer esta acción.')
+  if (tipo === 'prohibido' && error.code === 'mfa_obligatorio') manejadores.alMfaObligatorio()
+  else if (tipo === 'prohibido')
+    manejadores.alProhibido('No tienes permiso para hacer esta acción.')
   throw error
 }
 

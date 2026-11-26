@@ -23,6 +23,7 @@ const SESION = {
   rol: 'Administrador',
   esAdministrador: true,
   sucursalId: null,
+  sucursalNombre: null,
   debeCambiarContrasena: false,
   mfaHabilitado: true,
   permisos: ['pedidos.ver'],

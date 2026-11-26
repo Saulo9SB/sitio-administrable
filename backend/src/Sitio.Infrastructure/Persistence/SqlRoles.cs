@@ -175,6 +175,20 @@ public static class SqlRoles
 
     public const string DropVistaPublicaPagina = "DROP VIEW v_public_page;";
 
+    /// <summary>PUB-010: el texto del aviso de privacidad (solo si existe), para rol_public.</summary>
+    public const string CreateVistaAvisoPrivacidad =
+        $$"""
+        CREATE VIEW v_public_aviso_privacidad AS
+        SELECT privacy_notice AS texto, updated_at
+          FROM footer_settings
+         WHERE privacy_notice IS NOT NULL;
+
+        REVOKE ALL ON v_public_aviso_privacidad FROM {{AdminApi}};
+        GRANT SELECT ON v_public_aviso_privacidad TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaAvisoPrivacidad = "DROP VIEW v_public_aviso_privacidad;";
+
     /// <summary>
     /// DB-034: catálogo de la tienda en línea. Solo productos publicados y con "vender en línea".
     /// <list type="bullet">
