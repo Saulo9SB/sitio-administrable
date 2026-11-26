@@ -57,7 +57,7 @@ flowchart LR
 | Hito | Objetivo | Tareas | Horas | Criterio de salida |
 |---|---|---|---|---|
 | **M0** | Fundaciones: repositorio, CI, entornos y secretos | 19 | 24.2 | CI en verde para los 3 proyectos; secretos fuera del repositorio; respaldo restaurado una vez |
-| **M1** | Núcleo seguro: BD base, identidad, roles, aislamiento por sucursal, empresa/sucursales/almacenes | 57 | 108.5 | Login con MFA; filtro por sucursal probado (SEC-009) y usuario desactivado sin acceso (QA-008) |
+| **M1** | Núcleo seguro: BD base, identidad, roles, aislamiento por sucursal, empresa/sucursales/almacenes | 57 | 108.5 | Login con MFA opcional (D-56); filtro por sucursal probado (SEC-009) y usuario desactivado sin acceso (QA-008) |
 | **M2** | Contenido del sitio: Home, secciones, footer y sitio público de contenido | 49 | 89.2 | El Home, secciones y footer editados en el admin aparecen en el sitio público en ≤ 5 min |
 | **M3** | Productos, unidades, categorías e inventario por almacén | 40 | 79.5 | Producto publicado con existencias por almacén y movimientos auditados |
 | **M4** | Pedido transaccional: funciones de BD, reservas, vencimientos y configuración de tienda | 33 | 68.5 | 20 pedidos concurrentes por 1 unidad crean exactamente 1 pedido (QA-002) |

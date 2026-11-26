@@ -154,6 +154,30 @@ public class UsuariosRolesApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db
     // ---- SEC-006 ----
 
     [Fact]
+    public void Mfa_is_optional_by_default()
+    {
+        // D-56: la verificación en dos pasos es opcional; solo se exige si se configura.
+        Assert.False(new OpcionesSesion().MfaObligatorioAdministrador);
+    }
+
+    [Fact]
+    public async Task Admin_without_mfa_can_work_when_mfa_is_optional()
+    {
+        using var api = AdminApiFactory.With(Db.ConnectionString, mfaObligatorio: false);
+        var correo = CorreoUnico();
+        await AsegurarUsuarioAsync(api, correo, ClaveAdmin, esAdministrador: true);
+        using var http = ClienteAnonimo(api);
+        var login = await http.PostAsJsonAsync($"{Admin}/auth/login", new { correo, contrasena = ClaveAdmin });
+        UsarTokenCsrf(http, login);
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"{Admin}/home")).StatusCode);
+
+        // El módulo de seguridad sigue disponible para activarla cuando quiera.
+        var enrolar = await http.PostAsJsonAsync($"{Admin}/auth/mfa/enrolar", new { });
+        Assert.Equal(HttpStatusCode.OK, enrolar.StatusCode);
+    }
+
+    [Fact]
     public async Task Admin_without_mfa_can_only_enroll_when_mfa_is_mandatory()
     {
         using var api = AdminApiFactory.With(Db.ConnectionString, mfaObligatorio: true);

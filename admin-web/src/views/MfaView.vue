@@ -81,10 +81,16 @@ async function verificar() {
       <p v-if="session.usuario?.mfaHabilitado">
         Tu cuenta ya tiene la verificación en dos pasos activa.
       </p>
-      <p v-else>
-        Además de tu contraseña, al entrar se te pedirá un código de tu teléfono (Google
-        Authenticator, Microsoft Authenticator u otra app compatible).
-      </p>
+      <template v-else>
+        <p>
+          Además de tu contraseña, al entrar se te pedirá un código de tu teléfono (Google
+          Authenticator, Microsoft Authenticator u otra app compatible).
+        </p>
+        <p class="texto-secundario" data-testid="mfa-opcional">
+          Es opcional, pero protege tu cuenta si alguien llega a conocer tu contraseña. Puedes
+          activarla cuando quieras.
+        </p>
+      </template>
       <Button
         :label="session.usuario?.mfaHabilitado ? 'Configurar en otro teléfono' : 'Activar'"
         :loading="cargando"

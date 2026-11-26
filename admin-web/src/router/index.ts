@@ -40,6 +40,7 @@ const VISTAS: Record<string, () => Promise<unknown>> = {
   auditoria: () => import('../views/AuditoriaView.vue'), // ADM-012
   'tienda-config': () => import('../views/TiendaView.vue'), // ADM-028
   'tipos-venta': () => import('../views/TiposVentaView.vue'), // ADM-038
+  mfa: () => import('../views/MfaView.vue'), // ADM-004 (D-56: opcional, en "Mi cuenta")
 }
 
 /** Pantallas del menú; las que aún no existen muestran un aviso hasta su tarea ADM-xxx. */
@@ -59,12 +60,6 @@ export const routes: RouteRecordRaw[] = [
     name: 'login',
     component: () => import('../views/LoginView.vue'),
     meta: { titulo: 'Iniciar sesión', publica: true, sinLayout: true },
-  },
-  {
-    path: '/cuenta/seguridad',
-    name: 'mfa',
-    component: () => import('../views/MfaView.vue'),
-    meta: { titulo: 'Verificación en dos pasos' },
   },
   {
     path: '/cambiar-contrasena',

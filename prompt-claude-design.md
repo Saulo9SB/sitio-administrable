@@ -152,7 +152,7 @@ Cada pantalla en **móvil (360 px) y escritorio (1280 px)**, con estados vacíos
 8. `/aviso-de-privacidad`, una página 404 y una **página de "servicio no disponible"** útil, nunca una pantalla en blanco.
 
 **Admin:**
-1. **Login.** Incluye la verificación **MFA/TOTP** para administradores y el cambio de contraseña obligatorio en el primer acceso.
+1. **Login.** Incluye la verificación **MFA/TOTP** (opcional, D-56; se activa en Mi cuenta → Seguridad de mi cuenta) y el cambio de contraseña obligatorio en el primer acceso.
 2. **Inicio / resumen del día:** pedidos, total vendido por método de pago, pendientes y alertas de existencia mínima.
 3. **Pedidos** (la pantalla operativa principal):
    - tabla con folio, hora, cliente, teléfono, total, método de pago, estado de pago, tipo de entrega, estado de entrega y acciones rápidas;

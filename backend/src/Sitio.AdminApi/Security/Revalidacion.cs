@@ -30,10 +30,10 @@ public sealed class ValidadorSesion(
 }
 
 /// <summary>
-/// SEC-006: el Administrador debe tener MFA. Mientras no lo active, su sesión solo sirve para
-/// enrolarlo (y para cambiar contraseña, consultar su sesión o salir): lo demás responde 403
-/// <c>mfa_obligatorio</c>. Se puede apagar por configuración (<c>Auth:MfaObligatorioAdministrador</c>)
-/// solo en desarrollo y pruebas.
+/// SEC-006: MFA obligatorio para el Administrador, **apagado por defecto** (D-56: MFA es opcional).
+/// Si se enciende con <c>Auth:MfaObligatorioAdministrador=true</c>, mientras el Administrador no lo
+/// active su sesión solo sirve para enrolarlo (y para cambiar contraseña, consultar su sesión o
+/// salir): lo demás responde 403 <c>mfa_obligatorio</c>.
 /// </summary>
 public static class MfaObligatorio
 {

@@ -129,11 +129,11 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 
 ## Seguridad de la cuenta (ADM-004, ADM-005)
 
-- **`/cuenta/seguridad`** activa la verificación en dos pasos.
+- **`/cuenta/seguridad`** activa la verificación en dos pasos, que es **opcional** (D-56). Está en el menú lateral, sección **Mi cuenta → Seguridad de mi cuenta**, visible para cualquier usuario con sesión.
   - Muestra el QR, generado como SVG con `qrcode`, y la clave para capturarla a mano.
   - Verifica el primer código; un código incorrecto muestra el error sin borrar lo escrito.
   - Al terminar entrega los códigos de recuperación, que no se vuelven a mostrar.
-- **MFA obligatorio.** Si la API responde 403 `mfa_obligatorio` (SEC-006), el admin lleva a esa pantalla.
+- **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
 ## Pruebas de interfaz (Playwright)

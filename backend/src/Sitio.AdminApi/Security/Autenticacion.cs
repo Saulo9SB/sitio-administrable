@@ -21,8 +21,11 @@ public sealed class OpcionesSesion
     /// <summary>Intentos de login por minuto por IP antes de responder 429. SEC-002: 10.</summary>
     public int LoginPorMinuto { get; set; } = 10;
 
-    /// <summary>SEC-006: el Administrador sin MFA solo puede enrolarse. Apagarlo solo en desarrollo/pruebas.</summary>
-    public bool MfaObligatorioAdministrador { get; set; } = true;
+    /// <summary>
+    /// SEC-006 (D-56): MFA es opcional; cada usuario lo activa en "Seguridad de mi cuenta". Con <c>true</c>,
+    /// el Administrador sin MFA solo puede enrolarse (queda listo para volverlo obligatorio sin cambiar código).
+    /// </summary>
+    public bool MfaObligatorioAdministrador { get; set; }
 }
 
 /// <summary>Claims propios que agrega el login.</summary>

@@ -556,7 +556,7 @@ dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx -
 - **Sin filtro.** El Administrador y los procesos de sistema (migraciones y pruebas).
 - **Saltarse el filtro.** `IgnoreQueryFilters()` solo se permite con el comentario `SEC-009: revisado` en la misma línea o en la anterior; `IgnoreQueryFiltersTests` lo verifica.
 
-**MFA obligatorio para el Administrador (SEC-006).** Mientras no active MFA, su sesión solo sirve para enrolarse, cambiar la contraseña, consultar su sesión y salir. Lo demás responde **403** `mfa_obligatorio`. En pruebas y desarrollo se apaga con `Auth:MfaObligatorioAdministrador=false`.
+**MFA opcional; obligatorio solo si se configura (SEC-006, D-56).** Por defecto `Auth:MfaObligatorioAdministrador=false`: nadie necesita MFA para trabajar y cada usuario la activa desde *Seguridad de mi cuenta*. Si se pone en `true`, el Administrador sin MFA solo puede enrolarse, cambiar la contraseña, consultar su sesión y salir; lo demás responde **403** `mfa_obligatorio`.
 
 **MFA con TOTP (SEC-005).**
 
@@ -566,7 +566,7 @@ dotnet run --project src/Sitio.AdminApi -- seed-admin --email duena@negocio.mx -
 | `POST /auth/mfa/verificar` `{ codigo }` | Con un código válido activa MFA y devuelve 10 códigos de recuperación. Con uno incorrecto → 400, y MFA no se activa |
 | Login con MFA activo | Pide `codigo` (o `codigoRecuperacion`); sin él → 401 `mfa_requerido` |
 
-Volverlo obligatorio para el Administrador es SEC-006.
+Volverlo obligatorio para el Administrador es SEC-006 (apagado por defecto, D-56).
 
 ## Health check (INF-015)
 

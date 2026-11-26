@@ -12,11 +12,11 @@ const etiquetas = (secciones: ReturnType<typeof menuVisible>) =>
   secciones.flatMap((s) => s.items.map((i) => i.etiqueta))
 
 describe('menuVisible', () => {
-  it('sin permisos solo muestra Inicio y oculta secciones vacías', () => {
+  it('sin permisos solo muestra Inicio y la seguridad de su cuenta, y oculta secciones vacías', () => {
     const menu = menuVisible(con())
 
-    expect(etiquetas(menu)).toEqual(['Inicio'])
-    expect(menu.map((s) => s.titulo)).toEqual(['General'])
+    expect(etiquetas(menu)).toEqual(['Inicio', 'Seguridad de mi cuenta'])
+    expect(menu.map((s) => s.titulo)).toEqual(['General', 'Mi cuenta'])
   })
 
   it('un vendedor (pedidos, productos y clientes) no ve contenido, inventario ni usuarios', () => {
@@ -30,6 +30,7 @@ describe('menuVisible', () => {
       'Marcas',
       'Unidades de medida',
       'Clientes',
+      'Seguridad de mi cuenta',
     ])
     expect(menu.map((s) => s.titulo)).not.toContain('Administración')
   })

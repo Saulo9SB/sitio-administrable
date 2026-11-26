@@ -161,6 +161,18 @@ export const MENU: readonly MenuSeccion[] = [
       },
     ],
   },
+  {
+    titulo: 'Mi cuenta',
+    items: [
+      // ADM-004 (D-56): verificación en dos pasos opcional; la activa cada usuario.
+      {
+        ruta: 'mfa',
+        path: '/cuenta/seguridad',
+        etiqueta: 'Seguridad de mi cuenta',
+        icono: 'pi pi-lock',
+      },
+    ],
+  },
 ]
 
 /** Menú que ve un usuario: solo opciones permitidas y sin secciones vacías. */

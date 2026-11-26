@@ -111,7 +111,7 @@ Los permisos son backend: la interfaz solo muestra acciones autorizadas. Si el u
 
 ### MFA y secretos
 
-- MFA/TOTP obligatorio para el Administrador y recomendable para los demás administradores.
+- MFA/TOTP **opcional y recomendable** para todos los usuarios, incluido el Administrador (D-56). Cada usuario la activa desde **Mi cuenta → Seguridad de mi cuenta**; mientras no la active puede trabajar normalmente. Una vez activa, el login pide el código de la app. Volverla obligatoria para el Administrador es una opción de configuración (`Auth:MfaObligatorioAdministrador`), apagada por defecto.
 - No se permite una sesión compartida o credencial genérica.
 - Las sesiones abiertas se invalidan al desactivar o cambiar permisos críticos.
 - Mercado Pago, SMTP y claves de almacenamiento viven en secretos del entorno, nunca en PostgreSQL ni el repositorio.

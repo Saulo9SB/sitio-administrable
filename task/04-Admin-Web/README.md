@@ -7,7 +7,7 @@
 | [ADM-001](ADM-001.md) | Layout base, navegación por permisos y diseño responsivo | S | 3h | LOW | M1 | 3 | INF-006 |
 | [ADM-002](ADM-002.md) | Cliente HTTP con manejo de 401, 403, 409 y errores por campo | XS | 1h | LOW | M1 | 5 | ADM-001, API-001 |
 | [ADM-003](ADM-003.md) | Pantalla de login y cambio obligatorio de contraseña | S | 2h | MEDIUM | M1 | 12 | ADM-002, SEC-003 |
-| [ADM-004](ADM-004.md) | Pantallas de MFA (enrolar y verificar) | S | 2h | MEDIUM | M1 | 13 | ADM-003, SEC-006 |
+| [ADM-004](ADM-004.md) | Pantallas de MFA (enrolar y verificar) en "Seguridad de mi cuenta" (D-56) | S | 2h | MEDIUM | M1 | 13 | ADM-003, SEC-006 |
 | [ADM-005](ADM-005.md) | Guardas de ruta y store de sesión y permisos | XS | 1h | MEDIUM | M1 | 13 | ADM-003 |
 | [ADM-006](ADM-006.md) | Componentes comunes: confirmación modal, badges y estados vacíos | XS | 1h | LOW | M1 | 4 | ADM-001 |
 | [ADM-007](ADM-007.md) | Usuarios: lista y formulario | S | 3h | LOW | M1 | 14 | ADM-005, API-005, API-006 |
