@@ -74,10 +74,10 @@ export const routes: RouteRecordRaw[] = [
   },
   ...rutasDelMenu,
   {
-    // Formulario completo del producto (ADM-023); hasta entonces, el aviso de "próximamente".
+    // Formulario completo del producto (ADM-023) con su galería (ADM-024).
     path: '/productos/:id',
     name: 'producto',
-    component: () => import('../views/ProximamenteView.vue'),
+    component: () => import('../views/ProductoView.vue'),
     meta: { permiso: Permisos.productosVer, titulo: 'Producto' },
   },
   // Catálogo de componentes comunes (ADM-006): solo en desarrollo, no se publica.
