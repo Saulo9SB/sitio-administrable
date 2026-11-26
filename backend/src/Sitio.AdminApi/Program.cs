@@ -142,7 +142,8 @@ app.MapAdminApi()
     .MapClientesEdicion()
     .MapClientesContactos()
     .MapContactosPendientes()
-    .MapSucursalesEstado();
+    .MapSucursalesEstado()
+    .MapPedidos();
 
 await app.RunAsync().ConfigureAwait(false);
 return 0;

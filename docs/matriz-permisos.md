@@ -46,5 +46,6 @@ GET pide el de lectura; POST, PUT, PATCH y DELETE, el de escritura.
 | `/users`, `/roles`, `/permisos` | usuarios.ver | usuarios.editar |
 | `/inventory` | inventario.ver | inventario.ajustar |
 | `/customers`, `/contacts` | clientes.ver | clientes.editar |
+| `/orders` | pedidos.ver | pedidos.gestionar |
 
 **Solo piden sesión:** `/auth/*` (el login, ni eso), `GET /tema` (el admin lo necesita para pintarse), `POST /imagenes/validar` y las consultas `GET /catalogos/sat/*` y `GET /catalogos/cp/*` (API-008: catálogos de solo lectura que usan varios módulos).
