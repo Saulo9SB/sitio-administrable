@@ -57,6 +57,12 @@ jobs:
       # Falla si el código del servidor importa módulos de Node sin soporte en Cloudflare.
       - name: Build (Cloudflare Pages)
         run: npm run build
+        env:
+          # Valor centinela: el paso siguiente comprueba que no llegue al navegador (PUB-001).
+          NUXT_DATABASE_URL: postgres://centinela:CENTINELA_NO_PUBLICAR@localhost:6543/postgres
+
+      - name: La cadena de conexión no está en el bundle público
+        run: npm run verificar-bundle
 
       # Smoke del build en el runtime de Cloudflare (wrangler pages dev): encabezados,
       # CSP con nonce sin violaciones e hidratación (SEC-013).

@@ -23,7 +23,14 @@ export default defineNuxtConfig({
   css: ['~/assets/css/tokens.css', '~/assets/css/tema-base.css', '~/assets/css/base.css'],
 
   runtimeConfig: {
+    // PRIVADO (solo servidor): cadena del usuario con rol_public, por el pooler en modo
+    // transacción (PUB-001). En Cloudflare: secreto NUXT_DATABASE_URL. Nunca va en `public`.
+    databaseUrl: '',
+    // Secreto de Cloudflare Turnstile (INT-006). En Cloudflare: secreto NUXT_TURNSTILE_SECRET_KEY.
+    turnstileSecretKey: '',
     public: {
+      // Llave pública del widget de Turnstile (INT-006). En Cloudflare: NUXT_PUBLIC_TURNSTILE_SITE_KEY.
+      turnstileSiteKey: '',
       // Nombre que se muestra en el encabezado mientras no hay logo. En Cloudflare: NUXT_PUBLIC_NOMBRE_COMERCIAL.
       nombreComercial: 'Tienda',
       // Origen de las imágenes en R2 (INF-013) para la CSP. En Cloudflare: NUXT_PUBLIC_IMAGES_ORIGIN.

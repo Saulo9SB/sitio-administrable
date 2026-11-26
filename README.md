@@ -46,10 +46,29 @@ dotnet build
 dotnet test --filter "Category!=Integration"   # sin base de datos
 dotnet test                                    # todo (usa SITIO_TEST_DB)
 
-# 4. Frontends (cada uno en su carpeta)
+# 4. Levantar la API (http://localhost:5265; https en 7197)
+dotnet run --project src/Sitio.AdminApi
+
+# 5. Admin (otra terminal): npm run dev envía /api a la API local por el proxy de Vite
 cd ../admin-web  && npm install && npm run dev   # http://localhost:5173
-cd ../public-web && npm install && npm run dev   # http://localhost:3000
+
+# 6. Sitio público (otra terminal): copia las variables de ejemplo y ajústalas
+cd ../public-web && npm install
+cp .dev.vars.example .dev.vars                   # NUXT_DATABASE_URL, Turnstile de prueba…
+npm run dev                                      # http://localhost:3000
 ```
+
+**Cómo saber que todo quedó arriba:**
+
+| Pieza | Comprobación | Resultado esperado |
+|---|---|---|
+| Base de datos | `dotnet test --filter "FullyQualifiedName~LocalDatabaseTests"` | Pruebas en verde (modo PostgreSQL estándar y extensiones) |
+| API | `curl http://localhost:5265/health` | `Healthy` |
+| API protegida | `curl -i http://localhost:5265/api/admin/home` | `401`: todo `/api/admin` exige sesión (SEC-001) |
+| Admin | http://localhost:5173 | Menú lateral y navegación. Las pantallas que leen la API (Identidad, Marcas) necesitan sesión: hasta la pantalla de login (ADM-003) responden 401 |
+| Sitio público | `curl http://localhost:3000/api/health` | `{"status":"ok"}` |
+
+> **Primer usuario.** El login existe (`POST /api/admin/auth/login`), pero el comando que crea el primer Administrador es la tarea SEC-004, y la pantalla de login del admin todavía no está. Mientras tanto, en desarrollo el admin-web asume todos los permisos (`VITE_DEV_PERMISSIONS`) y las pruebas crean su propio usuario.
 
 Antes de un PR, en cada frontend: `npm run lint`, `npm run typecheck`, `npm test` y `npm run build`. Detalles en [admin-web](admin-web/README.md), [public-web](public-web/README.md) y [backend](backend/README.md) (incluye el CI).
 
@@ -67,6 +86,7 @@ Cómo trabajar con ramas, commits y PR: [CONTRIBUTING.md](CONTRIBUTING.md).
 | 04 | [Catálogos: empresa, sucursales y almacenes](04-catalogos-empresa-sucursales.md) | Datos fiscales de la empresa (RFC, régimen fiscal, régimen capital, uso CFDI), sucursales con encargado y almacén principal A01 obligatorio |
 | 05 | [Catálogo de clientes y tipos de venta](05-catalogo-clientes.md) | Clientes ligados a nombre y teléfono, datos fiscales para CFDI 4.0, cliente genérico (público en general), domicilio fiscal, contactos y tipo de venta (contado hoy, crédito después) |
 | 06 | [Catálogo de productos y categorías](06-catalogo-productos.md) | Alta rápida con imagen y nombre (borrador), publicación al completar, SKU automático, código de barras opcional, datos SAT sugeridos por categoría |
+| ADR | [Decisiones de arquitectura](docs/adr/README.md) | ADR-001: monolito modular .NET + Nuxt + PostgreSQL |
 | 07 | [Requerimientos cerrados y recomendaciones](07-requerimientos-cerrados.md) | Consolidación funcional, UX, arquitectura y BD; propuestas cerradas para comenzar implementación |
 
 > **Fuente de implementación:** el documento `07-requerimientos-cerrados.md` consolida las recomendaciones aprobadas en esta revisión. Las decisiones nuevas o contradictorias deben registrarse en `02-decisiones.md` antes de cambiarlo.

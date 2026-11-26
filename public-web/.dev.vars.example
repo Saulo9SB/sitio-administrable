@@ -7,10 +7,13 @@
 # Origen de las imágenes para la CSP (no es secreto). En local: el admin-api que las sirve.
 NUXT_PUBLIC_IMAGES_ORIGIN=
 
-# Conexión con el rol público de solo lectura + funciones de pedido (DB-003: rol_public, PUB-001).
-# NUXT_DATABASE_URL=
+# Conexión con un usuario miembro de rol_public (DB-003, PUB-001). Solo servidor: nunca llega al
+# navegador (`npm run verificar-bundle`). En Supabase, el pooler en modo transacción (puerto 6543).
+# Formato: postgres://<usuario>:<contraseña>@<host>:<puerto>/<base>
+NUXT_DATABASE_URL=
 
-# Cloudflare Turnstile (INT-006). En local se usan las llaves de prueba públicas de Cloudflare.
+# Cloudflare Turnstile (INT-006). En local usa las llaves de PRUEBA públicas de Cloudflare, que
+# siempre pasan: están en la documentación de Turnstile ("Testing") y en server/utils/turnstile.ts.
 # NUXT_PUBLIC_TURNSTILE_SITE_KEY=
 # NUXT_TURNSTILE_SECRET_KEY=
 

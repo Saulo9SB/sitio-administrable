@@ -115,6 +115,32 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
 - Si el cliente escribe un valor inválido, se corrige al múltiplo válido más cercano y se le dice por qué, en una región `aria-live`. Ejemplo: "Ajustamos a 1 pza: se vende en cantidades enteras".
 - Acepta coma o punto decimal.
 
+## Base de datos (PUB-001)
+
+`server/utils/db.ts` → `useDb(event)` devuelve un cliente de [postgres.js](https://github.com/porsager/postgres) con un usuario miembro de `rol_public` (DB-003). Ese rol solo lee vistas públicas (`v_public_page`, `v_public_tema`…) y ejecuta las funciones que se le conceden.
+
+- **Cadena de conexión.** Va en `runtimeConfig.databaseUrl`, que es **privado**: `NUXT_DATABASE_URL`, secreto en Cloudflare y `.dev.vars` en local. En CI, `npm run verificar-bundle` revisa el build y falla si la cadena (o un valor centinela) aparece en algún archivo público.
+- **`prepare: false`.** El pooler de Supabase en modo transacción no admite sentencias preparadas.
+- **Una conexión por petición.** En Cloudflare Workers un socket no se comparte entre peticiones; `server/plugins/db.ts` la cierra al terminar la respuesta.
+
+## Imágenes (PUB-005)
+
+`ImagenResponsiva.vue` recibe `clave`, `alt` y `origen`, y genera el `srcset` 400/800/1600 en WebP (`<clave>/<ancho>.webp`, `utils/imagenes.ts`).
+
+- **Carga diferida.** `loading="lazy"`, salvo con `prioridad` (el hero), que va `eager` con `fetchpriority="high"`.
+- **Dimensiones.** `width` y `height` evitan saltos de diseño (CLS).
+- **Imagen que no carga.** Se muestra un recuadro con icono y el `alt`.
+
+`ImagenLightbox.vue` abre la imagen grande en un `<dialog>` nativo. Atrapa el foco, cierra con Escape o clic en el fondo, y la leyenda va en `<figcaption>` y nombra el diálogo.
+
+## Turnstile (INT-006)
+
+`server/utils/turnstile.ts` → `verificarTurnstile(token, ip, { secreto })` consulta `siteverify` de Cloudflare.
+
+- **Cuándo es `false`.** Un token vacío, reutilizado o vencido, un secreto vacío o que Cloudflare no responda devuelven `false`. Sin verificación no se crea el pedido.
+- **Widget.** `TurnstileWidget.vue` carga el script solo donde se usa y emite `token`.
+- **Llaves en local.** Las de prueba públicas de Cloudflare están documentadas en `.dev.vars.example`.
+
 ## Pruebas
 
 - Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.
