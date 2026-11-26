@@ -253,4 +253,54 @@ public class ClientesZonasApiTests(PostgreSqlFixture db) : AdminApiDbTestBase(db
             telefono = Telefono(), nombre = "A crédito", esGenerico = true, tipoVentaId = credito,
         }), "tipoVentaId");
     }
+
+    // ---------------- API-062 / API-063 ----------------
+
+    private async Task<JsonElement> ClienteGenericoAsync() =>
+        await JsonAsync(await PostAsync($"{Admin}/customers", new { telefono = Telefono(), nombre = "Cliente contactos", esGenerico = true }),
+            HttpStatusCode.Created);
+
+    [Fact]
+    public async Task Customer_is_deactivated_activated_and_fiscal_data_confirmed()
+    {
+        var id = (await ClienteGenericoAsync()).GetProperty("id").GetGuid();
+        Assert.False((await JsonAsync(await PostAsync($"{Admin}/customers/{id}/deactivate", new { }), HttpStatusCode.OK)).GetProperty("activo").GetBoolean());
+        Assert.True((await JsonAsync(await PostAsync($"{Admin}/customers/{id}/activate", new { }), HttpStatusCode.OK)).GetProperty("activo").GetBoolean());
+
+        // Uno capturado desde la web, con factura pero sin domicilio: no se puede confirmar.
+        var web = Guid.NewGuid();
+        await ExecCommittedAsync(
+            "INSERT INTO cliente (id, telefono, nombre, es_generico, tipo_venta_id, tipo_persona, rfc, razon_social, regimen_fiscal, uso_cfdi, codigo_postal, pais, activo, datos_por_revisar, created_at, updated_at, updated_by) " +
+            $"VALUES ('{web}', '{Telefono()}', 'Desde la web', false, md5('tipo_venta:CONT')::uuid, 'moral', '{RfcMoral()}', 'WEB SA', '601', 'G03', '37000', 'MEX', true, true, now(), now(), 'web')");
+        await AssertConflictAsync(await PostAsync($"{Admin}/customers/{web}/confirm-fiscal", new { }), "datos_fiscales_incompletos");
+        await ExecCommittedAsync($"UPDATE cliente SET calle = 'Hidalgo', no_exterior = '1', colonia = 'Centro', ciudad = 'León', estado = 'Guanajuato' WHERE id = '{web}'");
+        var confirmado = await JsonAsync(await PostAsync($"{Admin}/customers/{web}/confirm-fiscal", new { }), HttpStatusCode.OK);
+        Assert.False(confirmado.GetProperty("datosPorRevisar").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Contacts_keep_one_main_require_email_for_invoices_and_unique_phones()
+    {
+        var cliente = await ClienteGenericoAsync();
+        var id = cliente.GetProperty("id").GetGuid();
+        var ruta = $"{Admin}/customers/{id}/contacts";
+
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { nombre = "Contador", telefono = Telefono(), recibeFacturas = true }), "correo");
+        await AssertConflictAsync(await PostAsync(ruta, new { nombre = "Duplicado", telefono = cliente.GetProperty("telefono").GetString() }),
+            "telefono_en_uso");
+
+        var nuevoTel = Telefono();
+        var lista = await JsonAsync(await PostAsync(ruta, new { nombre = "Residente", telefono = nuevoTel, correo = "Obra@Constructora.MX", recibeFacturas = true, esPrincipal = true }),
+            HttpStatusCode.Created);
+        var principales = lista.EnumerateArray().Where(k => k.GetProperty("esPrincipal").GetBoolean()).ToList();
+        var principal = Assert.Single(principales);
+        Assert.Equal(nuevoTel, principal.GetProperty("telefono").GetString());
+        Assert.Equal("obra@constructora.mx", principal.GetProperty("correo").GetString());
+        var detalle = await JsonAsync(await Client.GetAsync($"{Admin}/customers/{id}"), HttpStatusCode.OK);
+        Assert.Equal(nuevoTel, detalle.GetProperty("telefono").GetString());
+
+        var anterior = lista.EnumerateArray().Single(k => !k.GetProperty("esPrincipal").GetBoolean()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.DeleteAsync($"{ruta}/{anterior}")).StatusCode);
+        await AssertConflictAsync(await Client.DeleteAsync($"{ruta}/{principal.GetProperty("id").GetGuid()}"), "contacto_principal");
+    }
 }

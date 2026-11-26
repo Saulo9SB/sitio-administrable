@@ -214,4 +214,18 @@ public sealed class ClienteContacto : AuditableEntity
 
     /// <summary>El principal lleva el teléfono del cliente.</summary>
     public void CambiarTelefono(string? telefono) => Telefono = telefono;
+
+    /// <summary>API-063: datos ya normalizados y validados.</summary>
+    public void Editar(string nombre, string? telefono, string? correo, bool recibeFacturas, EstadoContacto estado)
+    {
+        Nombre = nombre;
+        Telefono = telefono;
+        Correo = correo;
+        RecibeFacturas = recibeFacturas;
+        Estado = estado;
+    }
+
+    public void MarcarPrincipal(bool principal) => EsPrincipal = principal;
+
+    public void CambiarEstado(bool activo) => Activo = activo;
 }

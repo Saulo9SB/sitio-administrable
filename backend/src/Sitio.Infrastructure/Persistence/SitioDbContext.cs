@@ -48,6 +48,16 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFi
 
     public DbSet<Pedido> Pedidos => Set<Pedido>();
 
+    public DbSet<LineaPedido> LineasPedido => Set<LineaPedido>();
+
+    public DbSet<LineaSuministro> LineasSuministro => Set<LineaSuministro>();
+
+    public DbSet<Pago> Pagos => Set<Pago>();
+
+    public DbSet<Reembolso> Reembolsos => Set<Reembolso>();
+
+    public DbSet<HistorialPedido> HistorialPedidos => Set<HistorialPedido>();
+
     /// <summary>
     /// <c>normalizar_nombre(texto)</c> de la BD: sin acentos, minúsculas y espacios simples. Solo se
     /// usa dentro de consultas LINQ (búsquedas sin acentos).

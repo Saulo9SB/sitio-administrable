@@ -252,6 +252,40 @@ public static class SqlRoles
     public const string DropVistaCodigoPostal = "DROP VIEW v_public_codigo_postal;";
 
     /// <summary>
+    /// DB-042: datos para volver a pagar con tarjeta (nueva preferencia de Mercado Pago) a partir
+    /// del token público. Solo si el pago sigue pendiente y no ha vencido; si no, la excepción
+    /// <c>pedido_no_reintentable</c>. SECURITY DEFINER: el sitio no lee la tabla pedido.
+    /// </summary>
+    public const string CreateFnReintentarPago =
+        $$"""
+        CREATE FUNCTION fn_reintentar_pago(p_token text)
+        RETURNS TABLE (pedido_id uuid, folio bigint, total numeric, cliente_nombre text, cliente_correo text,
+                       expires_at timestamptz, lineas jsonb)
+        LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        DECLARE
+            v pedido;
+        BEGIN
+            SELECT * INTO v FROM pedido p WHERE p.token = p_token;
+            IF NOT FOUND OR v.metodo_pago <> 'tarjeta' OR v.estado_pago <> 'pendiente'
+               OR v.expires_at IS NULL OR v.expires_at <= now() THEN
+                RAISE EXCEPTION 'El pedido no se puede volver a pagar: ya está pagado, venció o no es con tarjeta.'
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'pedido_no_reintentable';
+            END IF;
+            RETURN QUERY
+            SELECT v.id, v.folio, v.total, v.cliente_nombre::text, v.cliente_correo::text, v.expires_at,
+                   coalesce((SELECT jsonb_agg(jsonb_build_object('nombre', l.nombre, 'cantidad', l.cantidad,
+                                                                  'precio', l.precio_unitario, 'unidad', l.unidad) ORDER BY l.nombre)
+                               FROM linea_pedido l WHERE l.pedido_id = v.id), '[]'::jsonb);
+        END;
+        $$;
+
+        REVOKE ALL ON FUNCTION fn_reintentar_pago(text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_reintentar_pago(text) TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropFnReintentarPago = "DROP FUNCTION fn_reintentar_pago(text);";
+
+    /// <summary>
     /// PUB-014: búsqueda del catálogo público. El término se normaliza igual que <c>busqueda</c> (sin
     /// acentos) y se escapan los comodines de LIKE. Orden: relevancia (empieza con el término, lo
     /// contiene en el nombre, en otro campo), precio o nombre. Con sucursal, el disponible es el de

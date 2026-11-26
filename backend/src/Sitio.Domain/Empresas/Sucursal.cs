@@ -60,6 +60,9 @@ public sealed class Sucursal : AuditableEntity
         CodigoPostal = codigoPostal;
         EncargadoId = encargadoId;
     }
+
+    /// <summary>API-013: una sucursal inactiva no aparece en el sitio ni recibe pedidos.</summary>
+    public void CambiarEstado(bool activa) => Activa = activa;
 }
 
 /// <summary>

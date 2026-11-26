@@ -2343,6 +2343,174 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Tienda.HistorialPedido", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Campo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("campo");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo");
+
+                    b.Property<DateTime>("OcurridoAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ocurrido_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("usuario");
+
+                    b.Property<string>("ValorAnterior")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("valor_anterior");
+
+                    b.Property<string>("ValorNuevo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("valor_nuevo");
+
+                    b.HasKey("Id")
+                        .HasName("pk_historial_pedido");
+
+                    b.HasIndex("PedidoId", "OcurridoAt")
+                        .HasDatabaseName("ix_historial_pedido_pedido");
+
+                    b.ToTable("historial_pedido", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_historial_pedido_campo", "campo IN ('estado_pago', 'estado_entrega')");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.LineaPedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("cantidad");
+
+                    b.Property<string>("ClaveProdServ")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("clave_prod_serv");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<decimal>("PrecioUnitario")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("precio_unitario");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("sku");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<string>("Unidad")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unidad");
+
+                    b.HasKey("Id")
+                        .HasName("pk_linea_pedido");
+
+                    b.HasIndex("ProductoId")
+                        .HasDatabaseName("ix_linea_pedido_producto_id");
+
+                    b.HasIndex("PedidoId", "ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_linea_pedido_producto");
+
+                    b.ToTable("linea_pedido", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_linea_pedido_cantidad", "cantidad > 0");
+
+                            t.HasCheckConstraint("ck_linea_pedido_nombre", "nombre = btrim(nombre) AND char_length(nombre) BETWEEN 1 AND 200");
+
+                            t.HasCheckConstraint("ck_linea_pedido_precio", "precio_unitario >= 0");
+
+                            t.HasCheckConstraint("ck_linea_pedido_subtotal", "subtotal = round(precio_unitario * cantidad, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.LineaSuministro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("cantidad");
+
+                    b.Property<Guid>("LineaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linea_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_linea_suministro");
+
+                    b.HasIndex("AlmacenId")
+                        .HasDatabaseName("ix_linea_suministro_almacen_id");
+
+                    b.HasIndex("LineaId", "AlmacenId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_linea_suministro_almacen");
+
+                    b.ToTable("linea_suministro", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_linea_suministro_cantidad", "cantidad > 0");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Tienda.MetodoPago", b =>
                 {
                     b.Property<string>("Clave")
@@ -2394,6 +2562,92 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_metodo_pago_orden", "orden >= 0");
 
                             t.HasCheckConstraint("ck_metodo_pago_vencimiento", "CASE WHEN clave = 'efectivo_domicilio' THEN vencimiento_minutos IS NULL ELSE coalesce(vencimiento_minutos BETWEEN 5 AND 10080, false) END");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.Pago", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Metodo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("metodo");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monto");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<string>("Proveedor")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("proveedor");
+
+                    b.Property<string>("ProveedorPagoId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("proveedor_pago_id");
+
+                    b.Property<string>("Raw")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("raw");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("referencia");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("usuario");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pago");
+
+                    b.HasIndex("PedidoId")
+                        .HasDatabaseName("ix_pago_pedido_id");
+
+                    b.HasIndex("ProveedorPagoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pago_proveedor_pago_id")
+                        .HasFilter("proveedor_pago_id IS NOT NULL");
+
+                    b.ToTable("pago", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pago_estado", "estado IN ('aprobado', 'pendiente', 'rechazado', 'cancelado')");
+
+                            t.HasCheckConstraint("ck_pago_mercado_pago_id", "proveedor <> 'mercado_pago' OR proveedor_pago_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pago_metodo", "metodo IN ('tarjeta', 'efectivo_mostrador', 'efectivo_domicilio', 'spei')");
+
+                            t.HasCheckConstraint("ck_pago_monto", "monto > 0");
+
+                            t.HasCheckConstraint("ck_pago_proveedor", "proveedor IN ('mercado_pago', 'manual')");
+
+                            t.HasCheckConstraint("ck_pago_referencia", "referencia IS NULL OR (btrim(referencia) <> '' AND char_length(referencia) <= 100)");
                         });
                 });
 
@@ -2533,6 +2787,9 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClienteId")
                         .HasDatabaseName("ix_pedido_cliente_id");
 
+                    b.HasIndex("ClienteTelefono")
+                        .HasDatabaseName("ix_pedido_telefono");
+
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_pedido_vencimiento")
                         .HasFilter("estado_pago = 'pendiente' AND expires_at IS NOT NULL");
@@ -2541,15 +2798,19 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_pedido_folio");
 
-                    b.HasIndex("SucursalId")
-                        .HasDatabaseName("ix_pedido_sucursal_id");
-
                     b.HasIndex("Token")
                         .IsUnique()
                         .HasDatabaseName("ux_pedido_token");
 
                     b.HasIndex("ZonaEntregaId")
                         .HasDatabaseName("ix_pedido_zona_entrega_id");
+
+                    b.HasIndex("SucursalId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_pedido_sucursal_fecha");
+
+                    b.HasIndex("SucursalId", "EstadoEntrega", "CreatedAt")
+                        .HasDatabaseName("ix_pedido_sucursal_entrega");
 
                     b.ToTable("pedido", null, t =>
                         {
@@ -2580,6 +2841,63 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_pedido_tipo_entrega", "tipo_entrega IN ('recoger', 'domicilio')");
 
                             t.HasCheckConstraint("ck_pedido_token", "char_length(token) >= 32 AND token ~ '^[A-Za-z0-9_-]+$'");
+                        });
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.Reembolso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monto");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo");
+
+                    b.Property<Guid>("PagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pago_id");
+
+                    b.Property<string>("ProveedorReembolsoId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("proveedor_reembolso_id");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("usuario");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reembolso");
+
+                    b.HasIndex("PagoId")
+                        .HasDatabaseName("ix_reembolso_pago_id");
+
+                    b.HasIndex("ProveedorReembolsoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reembolso_proveedor_id")
+                        .HasFilter("proveedor_reembolso_id IS NOT NULL");
+
+                    b.ToTable("reembolso", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reembolso_monto", "monto > 0");
+
+                            t.HasCheckConstraint("ck_reembolso_motivo", "motivo = btrim(motivo) AND char_length(motivo) BETWEEN 1 AND 200");
                         });
                 });
 
@@ -3191,6 +3509,60 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_tema_configuracion_paleta_tema_paleta_id");
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Tienda.HistorialPedido", b =>
+                {
+                    b.HasOne("Sitio.Domain.Tienda.Pedido", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_historial_pedido_pedidos_pedido_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.LineaPedido", b =>
+                {
+                    b.HasOne("Sitio.Domain.Tienda.Pedido", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_linea_pedido_pedidos_pedido_id");
+
+                    b.HasOne("Sitio.Domain.Productos.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_linea_pedido_productos_producto_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.LineaSuministro", b =>
+                {
+                    b.HasOne("Sitio.Domain.Empresas.Almacen", null)
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_linea_suministro_almacen_almacen_id");
+
+                    b.HasOne("Sitio.Domain.Tienda.LineaPedido", null)
+                        .WithMany()
+                        .HasForeignKey("LineaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_linea_suministro_linea_pedido_linea_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.Pago", b =>
+                {
+                    b.HasOne("Sitio.Domain.Tienda.Pedido", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pago_pedidos_pedido_id");
+                });
+
             modelBuilder.Entity("Sitio.Domain.Tienda.Pedido", b =>
                 {
                     b.HasOne("Sitio.Domain.Clientes.Cliente", null)
@@ -3211,6 +3583,16 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ZonaEntregaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pedido_zonas_entrega_zona_entrega_id");
+                });
+
+            modelBuilder.Entity("Sitio.Domain.Tienda.Reembolso", b =>
+                {
+                    b.HasOne("Sitio.Domain.Tienda.Pago", null)
+                        .WithMany()
+                        .HasForeignKey("PagoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reembolso_pago_pago_id");
                 });
 
             modelBuilder.Entity("Sitio.Domain.Tienda.ZonaEntrega", b =>

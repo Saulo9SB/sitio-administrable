@@ -641,4 +641,90 @@ public static class SqlFunctions
         DROP TRIGGER tg_cliente_datos_fiscales ON cliente;
         DROP FUNCTION validar_datos_fiscales_cliente();
         """;
+
+    /// <summary>
+    /// DB-030: las copias de la línea de pedido son inmutables (RN-C15). Solo se permite borrar la
+    /// línea junto con su pedido.
+    /// </summary>
+    public const string CreateLineaInmutable =
+        """
+        CREATE FUNCTION impedir_cambiar_linea_pedido() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'Las líneas de un pedido no se modifican: guardan el precio y los datos con los que se pidió.'
+                USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_linea_pedido_inmutable';
+        END;
+        $$;
+        CREATE TRIGGER tg_linea_pedido_inmutable
+            BEFORE UPDATE OF pedido_id, producto_id, nombre, sku, unidad, clave_prod_serv, precio_unitario, cantidad, subtotal
+            ON linea_pedido FOR EACH ROW EXECUTE FUNCTION impedir_cambiar_linea_pedido();
+        """;
+
+    public const string DropLineaInmutable =
+        """
+        DROP TRIGGER tg_linea_pedido_inmutable ON linea_pedido;
+        DROP FUNCTION impedir_cambiar_linea_pedido();
+        """;
+
+    /// <summary>
+    /// DB-032: cada cambio de estado_pago o estado_entrega queda en historial_pedido. El usuario es
+    /// el updated_by del pedido ("system" si no hay); el motivo se pasa en la transacción con
+    /// <c>SET LOCAL sitio.motivo = '…'</c>.
+    /// </summary>
+    public const string CreateHistorialPedido =
+        """
+        CREATE FUNCTION registrar_historial_pedido() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        DECLARE
+            v_usuario text := coalesce(nullif(btrim(NEW.updated_by), ''), 'system');
+            v_motivo text := nullif(btrim(current_setting('sitio.motivo', true)), '');
+        BEGIN
+            IF TG_OP = 'INSERT' THEN
+                INSERT INTO historial_pedido (pedido_id, campo, valor_anterior, valor_nuevo, motivo, usuario)
+                VALUES (NEW.id, 'estado_pago', NULL, NEW.estado_pago, v_motivo, v_usuario),
+                       (NEW.id, 'estado_entrega', NULL, NEW.estado_entrega, v_motivo, v_usuario);
+                RETURN NEW;
+            END IF;
+            IF NEW.estado_pago IS DISTINCT FROM OLD.estado_pago THEN
+                INSERT INTO historial_pedido (pedido_id, campo, valor_anterior, valor_nuevo, motivo, usuario)
+                VALUES (NEW.id, 'estado_pago', OLD.estado_pago, NEW.estado_pago, v_motivo, v_usuario);
+            END IF;
+            IF NEW.estado_entrega IS DISTINCT FROM OLD.estado_entrega THEN
+                INSERT INTO historial_pedido (pedido_id, campo, valor_anterior, valor_nuevo, motivo, usuario)
+                VALUES (NEW.id, 'estado_entrega', OLD.estado_entrega, NEW.estado_entrega, v_motivo, v_usuario);
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_pedido_historial
+            AFTER INSERT OR UPDATE OF estado_pago, estado_entrega ON pedido
+            FOR EACH ROW EXECUTE FUNCTION registrar_historial_pedido();
+        """;
+
+    public const string DropHistorialPedido =
+        """
+        DROP TRIGGER tg_pedido_historial ON pedido;
+        DROP FUNCTION registrar_historial_pedido();
+        """;
+
+    /// <summary>
+    /// DB-046: búsqueda de productos en el admin por nombre (sin acentos), SKU o código de barras en
+    /// cualquier parte del texto (LIKE '%…%') con índices trigram. La extensión vive en <c>public</c>
+    /// (en Supabase también se puede) y la clase de operadores se nombra completa para no depender
+    /// del search_path.
+    /// </summary>
+    public const string CreateIndicesBusquedaProducto =
+        """
+        CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+        CREATE INDEX ix_producto_nombre_trgm ON producto USING gin (normalizar_nombre(nombre) public.gin_trgm_ops);
+        CREATE INDEX ix_producto_sku_trgm ON producto USING gin (sku public.gin_trgm_ops);
+        CREATE INDEX ix_producto_codigo_barras_trgm ON producto USING gin (codigo_barras public.gin_trgm_ops);
+        """;
+
+    public const string DropIndicesBusquedaProducto =
+        """
+        DROP INDEX ix_producto_codigo_barras_trgm;
+        DROP INDEX ix_producto_sku_trgm;
+        DROP INDEX ix_producto_nombre_trgm;
+        """;
 }

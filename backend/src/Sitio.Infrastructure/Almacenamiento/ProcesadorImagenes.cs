@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
 using Sitio.Application.Common;
 
@@ -11,7 +12,7 @@ namespace Sitio.Infrastructure.Almacenamiento;
 /// Nunca se agranda: si la original mide 900 px, la de "1600" mide 900. SkiaSharp es MIT (sin el
 /// riesgo de licencia comercial de ImageSharp).
 /// </summary>
-public sealed class ProcesadorImagenes(IAlmacenamiento almacenamiento)
+public sealed partial class ProcesadorImagenes(IAlmacenamiento almacenamiento, ILogger<ProcesadorImagenes>? log = null)
 {
     public static readonly int[] Anchos = [400, 800, 1600];
 
@@ -52,6 +53,35 @@ public sealed class ProcesadorImagenes(IAlmacenamiento almacenamiento)
 
         return clave;
     }
+
+    /// <summary>
+    /// API-018: al reemplazar o quitar una imagen, borra las tres variantes de la clave anterior.
+    /// Se llama después de guardar la clave nueva en la BD; si el almacenamiento falla, se registra
+    /// en el log (para limpiar huérfanos) y la operación del usuario NO se revierte.
+    /// </summary>
+    public async Task BorrarAnteriorAsync(string? claveAnterior, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(claveAnterior))
+        {
+            return;
+        }
+
+        foreach (var ancho in Anchos)
+        {
+            var destino = $"{claveAnterior}/{ancho}.webp";
+            try
+            {
+                await almacenamiento.BorrarAsync(destino, ct).ConfigureAwait(false);
+            }
+            catch (AlmacenamientoException e)
+            {
+                LogHuerfano(log ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ProcesadorImagenes>.Instance, destino, e.Message);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Imagen huérfana para limpiar: {Clave} ({Error})")]
+    private static partial void LogHuerfano(ILogger logger, string clave, string error);
 
     /// <summary>Las tres variantes WebP en memoria (para probarlas sin subir).</summary>
     public static IReadOnlyList<(int Ancho, byte[] WebP)> Variantes(byte[] contenido)

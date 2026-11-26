@@ -78,6 +78,10 @@ internal sealed class PedidoConfiguration : IEntityTypeConfiguration<Pedido>
         // Vencimiento automático (DB-044): solo los pendientes con fecha.
         builder.HasIndex(p => p.ExpiresAt).HasFilter("estado_pago = 'pendiente' AND expires_at IS NOT NULL")
             .HasDatabaseName("ix_pedido_vencimiento");
+        // DB-046: listas del admin (por sucursal y fecha, por estado de entrega) y búsqueda por teléfono.
+        builder.HasIndex(p => new { p.SucursalId, p.CreatedAt }).IsDescending(false, true).HasDatabaseName("ix_pedido_sucursal_fecha");
+        builder.HasIndex(p => new { p.SucursalId, p.EstadoEntrega, p.CreatedAt }).HasDatabaseName("ix_pedido_sucursal_entrega");
+        builder.HasIndex(p => p.ClienteTelefono).HasDatabaseName("ix_pedido_telefono");
         builder.ConfigureAuditColumns();
     }
 }
