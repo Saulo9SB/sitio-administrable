@@ -80,8 +80,7 @@ public static class ProductosEndpoints
             var producto = new Producto(limpio, slug);
             db.Productos.Add(producto);
             // El alt inicial es el nombre (mínimo 5 caracteres en la BD); se edita en la galería (API-036).
-            var alt = limpio.Length >= ImageLimits.AltMinLength ? limpio : $"Foto de {limpio}";
-            db.ProductoImagenes.Add(new ProductoImagen(producto.Id, clave, alt, 1, true, validacion.Ancho, validacion.Alto));
+            db.ProductoImagenes.Add(new ProductoImagen(producto.Id, clave, AltInicial(limpio), 1, true, validacion.Ancho, validacion.Alto));
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -109,8 +108,17 @@ public static class ProductosEndpoints
 
         admin.MapProductosLista();
         admin.MapProductosEdicion();
+        admin.MapProductosImportacion();
+        admin.MapProductosImagenesZip();
         return admin;
     }
+
+    /// <summary>
+    /// API-032 / API-040: texto alternativo inicial de una imagen de producto: el nombre, o "Foto de …"
+    /// si es más corto que el mínimo de <see cref="ImageLimits.AltMinLength"/>.
+    /// </summary>
+    internal static string AltInicial(string nombre) =>
+        nombre.Length >= ImageLimits.AltMinLength ? nombre : $"Foto de {nombre}";
 
     /// <summary>El slug del nombre o, si ya lo usa otro producto, con un sufijo corto (<c>rosa-roja-3f9a</c>).</summary>
     private static async Task<string> SlugLibreAsync(SitioDbContext db, string slugBase, CancellationToken ct)
