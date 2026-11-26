@@ -555,4 +555,90 @@ public static class SqlFunctions
         DROP TRIGGER tg_audit_log_solo_agregar ON audit_log;
         DROP FUNCTION impedir_modificar_audit_log();
         """;
+
+    /// <summary>
+    /// DB-027: un CP (o una colonia de ese CP) aparece una sola vez por zona. La colonia es opcional,
+    /// por eso el índice usa <c>coalesce</c> (sin NULLS NOT DISTINCT, que el local no tiene).
+    /// </summary>
+    public const string CreateZonaCpUnica =
+        "CREATE UNIQUE INDEX ux_zona_entrega_cp ON zona_entrega_cp (zona_id, cp, coalesce(lower(colonia), ''));";
+
+    public const string DropZonaCpUnica = "DROP INDEX ux_zona_entrega_cp;";
+
+    /// <summary>
+    /// DB-028: reglas del cliente que cruzan tablas.
+    /// <list type="bullet">
+    /// <item>Cliente que factura: régimen y uso CFDI aplican a su tipo de persona y son compatibles.</item>
+    /// <item>Un teléfono pertenece a un solo cliente (D-35): el de un cliente no puede ser el de un
+    /// contacto activo de otro, ni al revés. Entre clientes y entre contactos lo cubren índices únicos.</item>
+    /// </list>
+    /// Semilla de tipos de venta: Contado (activo) y Crédito 30 días (inactivo hasta habilitar crédito).
+    /// </summary>
+    public const string CreateReglasCliente =
+        """
+        CREATE FUNCTION validar_datos_fiscales_cliente() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.es_generico THEN
+                RETURN NEW;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM sat_regimen_fiscal r WHERE r.clave = NEW.regimen_fiscal
+                           AND CASE NEW.tipo_persona WHEN 'moral' THEN r.aplica_moral ELSE r.aplica_fisica END) THEN
+                RAISE EXCEPTION 'El régimen fiscal % no aplica a persona %.', NEW.regimen_fiscal, NEW.tipo_persona
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_cliente_regimen_tipo_persona';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM sat_uso_cfdi u WHERE u.clave = NEW.uso_cfdi
+                           AND CASE NEW.tipo_persona WHEN 'moral' THEN u.aplica_moral ELSE u.aplica_fisica END) THEN
+                RAISE EXCEPTION 'El uso CFDI % no aplica a persona %.', NEW.uso_cfdi, NEW.tipo_persona
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_cliente_uso_tipo_persona';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM sat_regimen_fiscal_uso_cfdi x
+                           WHERE x.regimen_fiscal_clave = NEW.regimen_fiscal AND x.uso_cfdi_clave = NEW.uso_cfdi) THEN
+                RAISE EXCEPTION 'El uso CFDI % no es compatible con el régimen %.', NEW.uso_cfdi, NEW.regimen_fiscal
+                    USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_cliente_uso_regimen';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_cliente_datos_fiscales
+            BEFORE INSERT OR UPDATE OF es_generico, tipo_persona, regimen_fiscal, uso_cfdi ON cliente
+            FOR EACH ROW EXECUTE FUNCTION validar_datos_fiscales_cliente();
+
+        CREATE FUNCTION validar_telefono_cliente() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_TABLE_NAME = 'cliente' THEN
+                IF EXISTS (SELECT 1 FROM cliente_contacto k
+                            WHERE k.telefono = NEW.telefono AND k.activo AND k.cliente_id <> NEW.id) THEN
+                    RAISE EXCEPTION 'El teléfono % ya es de un contacto de otro cliente.', NEW.telefono
+                        USING ERRCODE = 'unique_violation', CONSTRAINT = 'ux_telefono_cliente';
+                END IF;
+            ELSIF NEW.activo AND NEW.telefono IS NOT NULL THEN
+                IF EXISTS (SELECT 1 FROM cliente c WHERE c.telefono = NEW.telefono AND c.id <> NEW.cliente_id) THEN
+                    RAISE EXCEPTION 'El teléfono % ya es de otro cliente.', NEW.telefono
+                        USING ERRCODE = 'unique_violation', CONSTRAINT = 'ux_telefono_cliente';
+                END IF;
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER tg_cliente_telefono BEFORE INSERT OR UPDATE OF telefono ON cliente
+            FOR EACH ROW EXECUTE FUNCTION validar_telefono_cliente();
+        CREATE TRIGGER tg_contacto_telefono BEFORE INSERT OR UPDATE OF telefono, activo, cliente_id ON cliente_contacto
+            FOR EACH ROW EXECUTE FUNCTION validar_telefono_cliente();
+
+        INSERT INTO tipo_venta (id, clave, nombre, es_credito, dias_credito, metodo_pago_sat, forma_pago_sat, activo, created_at, updated_at, updated_by)
+        VALUES (md5('tipo_venta:CONT')::uuid, 'CONT', 'Contado', false, 0, 'PUE', NULL, true, now(), now(), 'system'),
+               (md5('tipo_venta:CRED30')::uuid, 'CRED30', 'Crédito 30 días', true, 30, 'PPD', '99', false, now(), now(), 'system')
+        ON CONFLICT (clave) DO NOTHING;
+        """;
+
+    public const string DropReglasCliente =
+        """
+        DROP TRIGGER tg_contacto_telefono ON cliente_contacto;
+        DROP TRIGGER tg_cliente_telefono ON cliente;
+        DROP FUNCTION validar_telefono_cliente();
+        DROP TRIGGER tg_cliente_datos_fiscales ON cliente;
+        DROP FUNCTION validar_datos_fiscales_cliente();
+        """;
 }

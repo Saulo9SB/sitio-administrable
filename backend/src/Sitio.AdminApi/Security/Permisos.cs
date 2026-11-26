@@ -20,6 +20,10 @@ public static class PermisosPorRuta
         ("*", "/api/admin/auth/"),
         ("GET", "/api/admin/tema"),          // el admin lo necesita para pintarse (API-068)
         ("POST", "/api/admin/imagenes/validar"),
+        // API-008: catálogos SAT y de códigos postales, de solo lectura y públicos por naturaleza;
+        // los usan productos, clientes, empresa y zonas, así que basta la sesión.
+        ("GET", "/api/admin/catalogos/sat/"),
+        ("GET", "/api/admin/catalogos/cp/"),
     ];
 
     /// <summary>Prefijo de ruta → (permiso de lectura, permiso de escritura). Gana el prefijo más largo.</summary>
@@ -35,13 +39,15 @@ public static class PermisosPorRuta
         ("/api/admin/sucursales", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/almacenes", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/catalogos/regimen-capital", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
-        ("/api/admin/catalogos/sat", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/marcas", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/categories", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/unidades-medida", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/audit", Permisos.AuditoriaVer, Permisos.AuditoriaVer),
         ("/api/admin/users", Permisos.UsuariosVer, Permisos.UsuariosEditar),
         ("/api/admin/inventory", Permisos.InventarioVer, Permisos.InventarioAjustar),
+        ("/api/admin/customers", Permisos.ClientesVer, Permisos.ClientesEditar),
+        ("/api/admin/sale-types", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
+        ("/api/admin/delivery-zones", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/roles", Permisos.UsuariosVer, Permisos.UsuariosEditar),
         ("/api/admin/permisos", Permisos.UsuariosVer, Permisos.UsuariosEditar),
     ];

@@ -112,6 +112,26 @@ Toda entidad que herede de `AuditableEntity` (Domain/Common) tiene:
   `ImportadorSepomex` lee el archivo en Latin-1, toma las columnas por nombre (`d_codigo`, `d_asenta`, `d_tipo_asenta`, `D_mnpio`, `d_estado`, `d_ciudad`) y descarta, contándolos, los renglones con CP inválido o sin colonia. Carga con `COPY` a una tabla temporal y fusiona: inserta lo nuevo y actualiza estado y ciudad. Repetirlo no duplica. No borra colonias que SEPOMEX quite, porque pueden estar en direcciones de clientes.
 - **Fecha de actualización.** Anotar en este README la fecha del archivo cargado en cada ambiente. Desarrollo: solo la semilla (2026-11-26).
 
+### Zonas de entrega (DB-027)
+
+| Tabla | Contenido |
+|---|---|
+| `zona_entrega` | Zona de una sucursal: nombre (único en la sucursal, `ux_zona_entrega_nombre`), costo de envío y compra mínima (ambos ≥ 0; 0 = gratis o sin mínimo), activa. Sin sucursal o con una que no existe → rechazo (NOT NULL y FK) |
+| `zona_entrega_cp` | CP que cubre la zona, con colonia opcional (sin colonia = todo el CP). `ux_zona_entrega_cp` evita repetir el CP, o la misma colonia sin importar mayúsculas, dentro de la zona |
+
+### Clientes y tipos de venta (DB-028, doc 05)
+
+| Tabla | Contenido |
+|---|---|
+| `tipo_venta` | Semilla: **Contado** (`CONT`, PUE, activo, por omisión) y **Crédito 30 días** (`CRED30`, PPD, forma de pago 99, inactivo). Contado → PUE y crédito → PPD (`ck_tipo_venta_metodo`) |
+| `cliente` | Teléfono de 10 dígitos único (`ux_cliente_telefono`), nombre, genérico o con factura, tipo de venta, datos fiscales y domicilio fiscal, país (MEX), activo y `datos_por_revisar` (lo creó la web) |
+| `cliente_contacto` | Nombre, teléfono y/o correo (`ck_contacto_medio`), recibe facturas (exige correo), principal (uno por cliente, `ux_contacto_principal`) y estado `aprobado`, `pendiente` o `rechazado` |
+
+- **Genérico (público en general).** Lleva `XAXX010101000`, `PUBLICO EN GENERAL`, régimen 616 y uso S01, sin tipo de persona (`ck_cliente_generico`). Varios genéricos pueden compartir ese RFC.
+- **Cliente con factura.** Exige tipo de persona, RFC (12 moral, 13 física), razón social en mayúsculas, régimen, uso y CP, y no puede usar el RFC genérico (`ck_cliente_fiscal`, `ck_cliente_rfc_longitud`). Su RFC es único (`ux_cliente_rfc`, índice parcial `WHERE NOT es_generico`).
+- **Régimen y uso (`tg_cliente_datos_fiscales`).** Aplican a su tipo de persona y son compatibles entre sí, igual que en la empresa.
+- **Un teléfono, un cliente (D-35).** Entre clientes lo cuida `ux_cliente_telefono` y entre contactos activos `ux_contacto_telefono`. Entre ambos, los triggers `tg_cliente_telefono` y `tg_contacto_telefono` lanzan `ux_telefono_cliente`. Un contacto inactivo libera su teléfono. La prueba concurrente queda para QA-019.
+
 ### Contenido, tema y marcas (DB-004, DB-005, DB-006, DB-047, DB-049)
 
 | Tabla | Contenido | Filas |
@@ -347,7 +367,7 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
-## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-041 a API-045, API-047, API-048, API-067, API-068, API-070)
+## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-008, API-041 a API-045, API-049, API-060, API-066, API-047, API-048, API-067, API-068, API-070)
 
 Todos van bajo `/api/admin`.
 
@@ -383,7 +403,12 @@ Todos van bajo `/api/admin`.
 | `/inventory/movements` | GET `?producto=&desde=&hasta=&tipo=&pagina=&tamano=` | Historial paginado, más reciente primero, con sucursal, almacén, cantidad, motivo, usuario y fecha. `desde`/`hasta` son fechas (`hasta` incluye todo el día, en UTC). `desde` posterior a `hasta` o tipo desconocido → 400 |
 | `/inventory/{producto}/{almacen}/minimum` | PUT `{ minimo }` | Existencia mínima por almacén (crea la existencia en 0 si no existía). Negativo → 400 |
 | `/inventory/alerts` | GET | Productos de la sucursal con mínimo > 0 y disponible ≤ mínimo |
-| `/catalogos/sat/regimen-fiscal`, `/catalogos/sat/uso-cfdi` | GET `?tipoPersona=` (y `&regimen=` para el uso) | Listas dependientes para la pantalla de empresa |
+| `/catalogos/sat/regimen-fiscal`, `/catalogos/sat/uso-cfdi` | GET `?tipoPersona=` (y `&regimen=` para el uso) | Listas dependientes para empresa y clientes. Solo piden sesión |
+| `/catalogos/sat/prod-serv`, `/catalogos/sat/unidades` | GET `?q=` | API-008: búsqueda por clave (prefijo) o descripción sin acentos (`normalizar_nombre`), máximo 20. `q` de menos de 2 caracteres → 400. Solo piden sesión |
+| `/catalogos/cp/{cp}` | GET | API-008: municipio, estado, ciudad y colonias del CP. Formato inválido → 400; CP que no está en el catálogo → 404. Solo pide sesión |
+| `/sale-types` | GET, PUT `/{id}` `{ nombre, activo }` | API-066: Contado es el tipo por omisión y no se desactiva (409 `tipo_venta_por_omision`). Activar uno de crédito exige `Ventas:CreditoHabilitado = true` (apagado en v1; si no, 409 `credito_no_habilitado`) |
+| `/customers` | GET `?q=&generico=&tipoVenta=&estatus=&pagina=&tamano=` | API-060: busca por teléfono (solo dígitos, desde 3), nombre o razón social sin acentos, o inicio del RFC. `tipoVenta` es la clave (`CONT`); `estatus` es `activo` o `inactivo` (otro → 400) |
+| `/delivery-zones` | GET `?sucursal=`, POST, PUT `/{id}` | API-049: `{ sucursalId, nombre, costo, minimoCompra, activa, cps: [{ cp, colonia? }] }`. Un usuario con sucursal solo ve y edita las de la suya: otra sucursal → 403 al crear y 404 al editar. El Administrador indica la sucursal. Cada CP (y colonia) debe existir en `codigo_postal` (400 `cps`). Nombre repetido → 409 `zona_duplicada`. Al editar se reemplazan los CP |
 
 **Cómo está organizado.**
 

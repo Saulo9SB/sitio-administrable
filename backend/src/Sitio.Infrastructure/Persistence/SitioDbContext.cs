@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Sitio.Application.Common;
 using Sitio.Domain.Auditoria;
+using Sitio.Domain.Clientes;
 using Sitio.Domain.Content;
 using Sitio.Domain.Empresas;
 using Sitio.Domain.Productos;
@@ -38,6 +39,23 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFi
     public DbSet<ClaveProdServ> ClavesProdServ => Set<ClaveProdServ>();
 
     public DbSet<CodigoPostal> CodigosPostales => Set<CodigoPostal>();
+
+    public DbSet<ZonaEntrega> ZonasEntrega => Set<ZonaEntrega>();
+
+    public DbSet<ZonaEntregaCp> ZonasEntregaCp => Set<ZonaEntregaCp>();
+
+    public DbSet<TipoVenta> TiposVenta => Set<TipoVenta>();
+
+    /// <summary>
+    /// <c>normalizar_nombre(texto)</c> de la BD: sin acentos, minúsculas y espacios simples. Solo se
+    /// usa dentro de consultas LINQ (búsquedas sin acentos).
+    /// </summary>
+    [DbFunction("normalizar_nombre")]
+    public static string NormalizarNombre(string texto) => throw new NotSupportedException("Solo dentro de consultas LINQ.");
+
+    public DbSet<Cliente> Clientes => Set<Cliente>();
+
+    public DbSet<ClienteContacto> ClientesContactos => Set<ClienteContacto>();
 
     public DbSet<ClaveUnidad> ClavesUnidad => Set<ClaveUnidad>();
 
