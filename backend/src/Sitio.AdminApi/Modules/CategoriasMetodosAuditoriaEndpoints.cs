@@ -11,7 +11,7 @@ using static Sitio.AdminApi.Modules.ContenidoEndpoints;
 
 namespace Sitio.AdminApi.Modules;
 
-/// <summary>API-030 (categorías), API-048 (métodos de pago) y API-067 (consulta de auditoría).</summary>
+/// <summary>API-030 (categorías), API-031 (aplicar datos SAT a sus productos), API-048 (métodos de pago) y API-067 (consulta de auditoría).</summary>
 public static class CategoriasMetodosAuditoriaEndpoints
 {
     public static RouteGroupBuilder MapCategoriasMetodosAuditoria(this RouteGroupBuilder admin)
@@ -101,6 +101,78 @@ public static class CategoriasMetodosAuditoriaEndpoints
             await db.SaveChangesAsync(ct);
             return TypedResults.Ok(todas.OrderBy(c => c.Orden).Select(Respuesta));
         }).WithValidation<Reordenar>();
+
+        categorias.MapPost("/{id:guid}/apply-sat", AplicarSatAsync).WithValidation<AplicarSatCategoria>();
+    }
+
+    /// <summary>
+    /// API-031: aplica los datos SAT actuales de la categoría a los productos que la tienen como
+    /// principal, solo en los campos pedidos y solo si el valor del producto es el anterior de la
+    /// categoría (null = vacío; en la tasa, null = exento). Sin <c>confirmar</c> devuelve la vista
+    /// previa sin cambiar nada (mitigación del cambio masivo). Al confirmar, todo va en una
+    /// transacción; si un producto publicado quedara incompleto, la BD lo impide (409).
+    /// </summary>
+    private static async Task<IResult> AplicarSatAsync(Guid id, AplicarSatCategoria cmd, SitioDbContext db, CancellationToken ct)
+    {
+        if (await db.Categorias.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is not { } categoria)
+        {
+            return ApiResults.NoEncontrado("La categoría no existe.");
+        }
+
+        var anterior = cmd.Anterior!;
+        var claveAnterior = Normalizar.Digitos(anterior.ClaveProdServ);
+        var objetoAnterior = Normalizar.Texto(anterior.ObjetoImpuesto);
+        var tasaAnterior = anterior.TasaIva;
+
+        // Un campo cuyo valor no cambió en la categoría no tiene nada que aplicar.
+        var aplicaClave = cmd.Campos!.Contains(CamposSat.ClaveProdServ) && claveAnterior != categoria.ClaveProdServSugerida;
+        var aplicaObjeto = cmd.Campos!.Contains(CamposSat.ObjetoImpuesto) && objetoAnterior != categoria.ObjetoImpuestoSugerido;
+        var aplicaTasa = cmd.Campos!.Contains(CamposSat.TasaIva) && tasaAnterior != categoria.TasaIvaSugerida;
+
+        await using var tx = cmd.Confirmar ? await db.Database.BeginTransactionAsync(ct) : null;
+        var consulta = db.Productos
+            .Where(p => db.ProductoCategorias.Any(pc => pc.ProductoId == p.Id && pc.CategoriaId == id && pc.EsPrincipal))
+            .Where(p => (aplicaClave && p.ClaveProdServ == claveAnterior)
+                || (aplicaObjeto && p.ObjetoImpuesto == objetoAnterior)
+                || (aplicaTasa && p.TasaIva == tasaAnterior));
+        var productos = cmd.Confirmar ? await consulta.ToListAsync(ct) : await consulta.AsNoTracking().ToListAsync(ct);
+
+        int claves = 0, objetos = 0, tasas = 0, total = 0;
+        foreach (var p in productos)
+        {
+            var cambiaClave = aplicaClave && p.ClaveProdServ == claveAnterior;
+            var cambiaObjeto = aplicaObjeto && p.ObjetoImpuesto == objetoAnterior;
+            // Con objeto 01 el producto no lleva tasa: ahí no se aplica (AplicarDatosSat la deja vacía).
+            var objetoFinal = cambiaObjeto ? categoria.ObjetoImpuestoSugerido : p.ObjetoImpuesto;
+            var cambiaTasa = aplicaTasa && p.TasaIva == tasaAnterior && objetoFinal != "01";
+            claves += cambiaClave ? 1 : 0;
+            objetos += cambiaObjeto ? 1 : 0;
+            tasas += cambiaTasa ? 1 : 0;
+            total += cambiaClave || cambiaObjeto || cambiaTasa ? 1 : 0;
+            if (cmd.Confirmar)
+            {
+                p.AplicarDatosSat(
+                    cambiaClave ? categoria.ClaveProdServSugerida : p.ClaveProdServ,
+                    cambiaObjeto ? categoria.ObjetoImpuestoSugerido : p.ObjetoImpuesto,
+                    cambiaTasa ? categoria.TasaIvaSugerida : p.TasaIva);
+            }
+        }
+
+        if (tx is not null)
+        {
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        return TypedResults.Ok(new AplicarSatResultado(
+            cmd.Confirmar,
+            new Dictionary<string, int>
+            {
+                [CamposSat.ClaveProdServ] = claves,
+                [CamposSat.ObjetoImpuesto] = objetos,
+                [CamposSat.TasaIva] = tasas,
+            },
+            total));
     }
 
     private static void Editar(Categoria categoria, GuardarCategoria cmd)

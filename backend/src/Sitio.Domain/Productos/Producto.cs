@@ -84,6 +84,17 @@ public sealed class Producto : AuditableEntity
     }
 
     /// <summary>
+    /// API-031: datos SAT que la categoría principal aplica en bloque. Con objeto de impuesto 01 la
+    /// tasa queda vacía (no lleva IVA). Si el producto está publicado, la BD impide que quede incompleto.
+    /// </summary>
+    public void AplicarDatosSat(string? claveProdServ, string? objetoImpuesto, decimal? tasaIva)
+    {
+        ClaveProdServ = claveProdServ;
+        ObjetoImpuesto = objetoImpuesto;
+        TasaIva = objetoImpuesto == "01" ? null : tasaIva;
+    }
+
+    /// <summary>
     /// API-034/API-035: pasa a publicado (el endpoint ya revisó que esté completo). La fecha de la
     /// primera publicación se conserva al reactivar.
     /// </summary>
