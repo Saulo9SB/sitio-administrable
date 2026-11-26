@@ -64,16 +64,3 @@ db/data/
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# ---- Documentación Markdown ----
-# Los documentos de trabajo (requerimientos, análisis y plan de tareas) no se versionan.
-# Sí se versionan los README, CONTRIBUTING.md y las plantillas de .github.
-*.md
-!README.md
-!**/README.md
-!CONTRIBUTING.md
-!.github/**/*.md
-# Documentación técnica versionada: ADR, matriz de permisos, inventario de secretos…
-!docs/**/*.md
-task/
-analisis/
