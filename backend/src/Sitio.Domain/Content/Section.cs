@@ -95,4 +95,15 @@ public sealed class SectionImage : AuditableEntity
         AltText = altText;
         Caption = caption;
     }
+
+    /// <summary>API-025: cambia el archivo (clave y dimensiones) y conserva alt, leyenda y orden.</summary>
+    public void ReemplazarArchivo(string imageKey, int width, int height)
+    {
+        ImageKey = imageKey;
+        Width = width;
+        Height = height;
+    }
+
+    /// <summary>API-025: nueva posición dentro de la sección (reordenar o recompactar tras eliminar).</summary>
+    public void CambiarOrden(int sortOrder) => SortOrder = sortOrder;
 }

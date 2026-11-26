@@ -9,8 +9,9 @@ using static Sitio.Integration.Tests.Api.ProductosApiTests;
 namespace Sitio.Integration.Tests.Api;
 
 /// <summary>
-/// API-020 (hero del Home: subir o reemplazar con alt) y API-024 (imágenes de sección: agregar varias
-/// con máximo 30, todo o nada, y editar alt y leyenda).
+/// API-020 (hero del Home: subir o reemplazar con alt), API-024 (imágenes de sección: agregar varias
+/// con máximo 30, todo o nada, y editar alt y leyenda), API-022 (eliminar secciones con sus imágenes y
+/// reordenarlas) y API-025 (reemplazar, eliminar y reordenar imágenes de sección).
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(PostgreSqlApiCollection.Name)]
@@ -275,4 +276,206 @@ public class ImagenesContenidoApiTests(PostgreSqlFixture db) : AdminApiDbTestBas
     [Fact]
     public async Task Put_missing_section_image_returns_404() =>
         Assert.Equal(HttpStatusCode.NotFound, (await PutAsync($"{Admin}/section-images/{Guid.CreateVersion7()}", new { alt = "Alt válido" })).StatusCode);
+
+    // ---------------- API-022: eliminar y reordenar secciones ----------------
+
+    private async Task<List<JsonElement>> ListarSeccionesAsync() =>
+        (await JsonAsync(await Client.GetAsync($"{Admin}/sections"), HttpStatusCode.OK)).EnumerateArray().ToList();
+
+    private static List<Guid> Ids(IEnumerable<JsonElement> elementos) => elementos.Select(e => e.GetProperty("id").GetGuid()).ToList();
+
+    private static void AssertOrdenConsecutivo(IEnumerable<JsonElement> elementos) =>
+        Assert.Equal(Enumerable.Range(1, elementos.Count()), elementos.Select(e => e.GetProperty("sortOrder").GetInt32()));
+
+    [Fact]
+    public async Task Delete_section_removes_its_images_and_files_and_compacts_the_order()
+    {
+        var a = await CrearSeccionAsync();
+        var b = await CrearSeccionAsync();
+        var c = await CrearSeccionAsync();
+        var subida = await JsonAsync(await SubirASeccionAsync(b, FormularioSeccion(
+            (Png(800, 600), "Ramo de rosas rojas", null), (Png(800, 600), "Arreglo de girasoles", null))), HttpStatusCode.Created);
+        var claves = subida.GetProperty("images").EnumerateArray().Select(i => i.GetProperty("imageKey").GetString()!).ToList();
+        Assert.All(claves, k => Assert.True(VariantesExisten(k)));
+        var ordenC = (await ListarSeccionesAsync()).Single(s => s.GetProperty("id").GetGuid() == c).GetProperty("sortOrder").GetInt32();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.DeleteAsync($"{Admin}/sections/{b}")).StatusCode);
+
+        Assert.Equal(0L, await ContarImagenesAsync(b));
+        Assert.All(claves, k => Assert.False(AlgunaVarianteExiste(k)));
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"{Admin}/sections/{b}")).StatusCode);
+        var lista = await ListarSeccionesAsync();
+        AssertOrdenConsecutivo(lista);
+        Assert.DoesNotContain(b, Ids(lista));
+        Assert.Contains(a, Ids(lista));
+        Assert.Equal(ordenC - 1, lista.Single(s => s.GetProperty("id").GetGuid() == c).GetProperty("sortOrder").GetInt32());
+    }
+
+    [Fact]
+    public async Task Delete_missing_section_returns_404() =>
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync($"{Admin}/sections/{Guid.CreateVersion7()}")).StatusCode);
+
+    [Fact]
+    public async Task Reorder_sections_with_the_full_list_returns_200_in_that_order()
+    {
+        await CrearSeccionAsync();
+        await CrearSeccionAsync();
+        var invertidos = Ids(await ListarSeccionesAsync());
+        invertidos.Reverse();
+
+        var json = await JsonAsync(await PutAsync($"{Admin}/sections/order", new { ids = invertidos }), HttpStatusCode.OK);
+
+        var lista = json.EnumerateArray().ToList();
+        Assert.Equal(invertidos, Ids(lista));
+        AssertOrdenConsecutivo(lista);
+        Assert.Equal(invertidos, Ids(await ListarSeccionesAsync()));
+    }
+
+    [Fact]
+    public async Task Reorder_sections_incomplete_repeated_or_with_foreign_ids_returns_400_and_keeps_the_order()
+    {
+        await CrearSeccionAsync();
+        await CrearSeccionAsync();
+        var actuales = Ids(await ListarSeccionesAsync());
+
+        await AssertFieldErrorAsync(await PutAsync($"{Admin}/sections/order", new { ids = actuales.Skip(1) }), "ids");
+        await AssertFieldErrorAsync(await PutAsync($"{Admin}/sections/order", new { ids = actuales.Skip(1).Append(Guid.CreateVersion7()) }), "ids");
+        await AssertFieldErrorAsync(await PutAsync($"{Admin}/sections/order", new { ids = actuales.Append(actuales[0]) }), "ids");
+        await AssertFieldErrorAsync(await PutAsync($"{Admin}/sections/order", new { ids = Array.Empty<Guid>() }), "ids");
+
+        Assert.Equal(actuales, Ids(await ListarSeccionesAsync()));
+    }
+
+    // ---------------- API-025: reemplazar, eliminar y reordenar imágenes de sección ----------------
+
+    private async Task<(Guid Seccion, List<JsonElement> Imagenes)> SeccionConImagenesAsync(int cuantas)
+    {
+        var seccion = await CrearSeccionAsync();
+        var lote = Enumerable.Range(0, cuantas).Select(i => (Png(800, 600), (string?)$"Imagen número {i}", (string?)$"Leyenda {i}")).ToArray();
+        var json = await JsonAsync(await SubirASeccionAsync(seccion, FormularioSeccion(lote)), HttpStatusCode.Created);
+        return (seccion, json.GetProperty("images").EnumerateArray().ToList());
+    }
+
+    /// <summary>Campo <c>archivo</c> de <c>PUT /section-images/{id}/file</c>; un arreglo vacío manda el archivo sin contenido.</summary>
+    private static MultipartFormDataContent FormularioArchivo(byte[] imagen) => new() { { Archivo(imagen), "archivo", "nueva.png" } };
+
+    [Fact]
+    public async Task Replace_section_image_file_keeps_alt_caption_and_order_and_deletes_the_old_variants()
+    {
+        var (seccion, imagenes) = await SeccionConImagenesAsync(2);
+        var id = imagenes[1].GetProperty("id").GetGuid();
+        var anterior = imagenes[1].GetProperty("imageKey").GetString()!;
+
+        var json = await JsonAsync(await Client.PutAsync($"{Admin}/section-images/{id}/file", FormularioArchivo(Png(1200, 900))), HttpStatusCode.OK);
+
+        var nueva = json.GetProperty("imageKey").GetString()!;
+        Assert.NotEqual(anterior, nueva);
+        Assert.StartsWith("secciones/", nueva, StringComparison.Ordinal);
+        Assert.Equal("Imagen número 1", json.GetProperty("altText").GetString());
+        Assert.Equal("Leyenda 1", json.GetProperty("caption").GetString());
+        Assert.Equal(2, json.GetProperty("sortOrder").GetInt32());
+        Assert.Equal(1200, json.GetProperty("width").GetInt32());
+        Assert.Equal(900, json.GetProperty("height").GetInt32());
+        Assert.True(VariantesExisten(nueva));
+        Assert.False(AlgunaVarianteExiste(anterior));
+        var detalle = await JsonAsync(await Client.GetAsync($"{Admin}/sections/{seccion}"), HttpStatusCode.OK);
+        Assert.Equal(nueva, detalle.GetProperty("images")[1].GetProperty("imageKey").GetString());
+    }
+
+    [Fact]
+    public async Task Replace_section_image_with_small_or_missing_file_returns_400_and_keeps_the_current_one()
+    {
+        var (_, imagenes) = await SeccionConImagenesAsync(1);
+        var id = imagenes[0].GetProperty("id").GetGuid();
+        var clave = imagenes[0].GetProperty("imageKey").GetString()!;
+        var archivosAntes = ArchivosDeSecciones();
+
+        var chica = await JsonAsync(await Client.PutAsync($"{Admin}/section-images/{id}/file", FormularioArchivo(Png(400, 300))), HttpStatusCode.BadRequest);
+        Assert.Equal("imagen_muy_pequena", chica.GetProperty("code").GetString());
+        var sinArchivo = await JsonAsync(await Client.PutAsync($"{Admin}/section-images/{id}/file", FormularioArchivo([])), HttpStatusCode.BadRequest);
+        Assert.Equal("archivo_requerido", sinArchivo.GetProperty("code").GetString());
+
+        Assert.True(VariantesExisten(clave));
+        Assert.Equal(archivosAntes, ArchivosDeSecciones());
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await Client.PutAsync($"{Admin}/section-images/{Guid.CreateVersion7()}/file", FormularioArchivo(Png(800, 600)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_section_image_compacts_the_order_and_deletes_its_files()
+    {
+        var (seccion, imagenes) = await SeccionConImagenesAsync(3);
+        var clave = imagenes[0].GetProperty("imageKey").GetString()!;
+
+        var json = await JsonAsync(await Client.DeleteAsync($"{Admin}/section-images/{imagenes[0].GetProperty("id").GetGuid()}"), HttpStatusCode.OK);
+
+        Assert.False(json.GetProperty("seccionOculta").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("mensaje").ValueKind);
+        var restantes = json.GetProperty("seccion").GetProperty("images").EnumerateArray().ToList();
+        Assert.Equal(Ids(imagenes.Skip(1)), Ids(restantes));
+        AssertOrdenConsecutivo(restantes);
+        Assert.False(AlgunaVarianteExiste(clave));
+        Assert.Equal(2L, await ContarImagenesAsync(seccion));
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync($"{Admin}/section-images/{imagenes[0].GetProperty("id").GetGuid()}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Deleting_the_last_image_of_a_visible_section_hides_it_and_warns()
+    {
+        var (seccion, imagenes) = await SeccionConImagenesAsync(1);
+        await JsonAsync(await PostAsync($"{Admin}/sections/{seccion}/visibility", new { visible = true }), HttpStatusCode.OK);
+
+        var json = await JsonAsync(await Client.DeleteAsync($"{Admin}/section-images/{imagenes[0].GetProperty("id").GetGuid()}"), HttpStatusCode.OK);
+
+        Assert.True(json.GetProperty("seccionOculta").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("mensaje").GetString()));
+        Assert.False(json.GetProperty("seccion").GetProperty("isVisible").GetBoolean());
+        Assert.Contains("seccion_oculta_sin_imagenes", json.GetProperty("seccion").GetProperty("avisos").EnumerateArray().Select(a => a.GetString()));
+        Assert.False((await JsonAsync(await Client.GetAsync($"{Admin}/sections/{seccion}"), HttpStatusCode.OK)).GetProperty("isVisible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Deleting_the_last_image_of_a_hidden_section_does_not_warn()
+    {
+        var (_, imagenes) = await SeccionConImagenesAsync(1);
+
+        var json = await JsonAsync(await Client.DeleteAsync($"{Admin}/section-images/{imagenes[0].GetProperty("id").GetGuid()}"), HttpStatusCode.OK);
+
+        Assert.False(json.GetProperty("seccionOculta").GetBoolean());
+        Assert.Empty(json.GetProperty("seccion").GetProperty("avisos").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Reorder_section_images_with_the_full_list_returns_200_in_that_order()
+    {
+        var (seccion, imagenes) = await SeccionConImagenesAsync(3);
+        var invertidos = Ids(imagenes);
+        invertidos.Reverse();
+
+        var json = await JsonAsync(await PutAsync($"{Admin}/sections/{seccion}/images/order", new { ids = invertidos }), HttpStatusCode.OK);
+
+        var lista = json.GetProperty("images").EnumerateArray().ToList();
+        Assert.Equal(invertidos, Ids(lista));
+        AssertOrdenConsecutivo(lista);
+        Assert.Equal("Imagen número 2", lista[0].GetProperty("altText").GetString());
+    }
+
+    [Fact]
+    public async Task Reorder_section_images_with_ids_from_another_section_or_incomplete_returns_400_and_keeps_the_order()
+    {
+        var (seccion, imagenes) = await SeccionConImagenesAsync(2);
+        var (_, ajenas) = await SeccionConImagenesAsync(1);
+        var url = $"{Admin}/sections/{seccion}/images/order";
+        var propias = Ids(imagenes);
+
+        await AssertFieldErrorAsync(await PutAsync(url, new { ids = propias.Append(ajenas[0].GetProperty("id").GetGuid()) }), "ids");
+        await AssertFieldErrorAsync(await PutAsync(url, new { ids = new[] { propias[1], ajenas[0].GetProperty("id").GetGuid() } }), "ids");
+        await AssertFieldErrorAsync(await PutAsync(url, new { ids = propias.Take(1) }), "ids");
+        await AssertFieldErrorAsync(await PutAsync(url, new { ids = new[] { propias[0], propias[0] } }), "ids");
+
+        var detalle = await JsonAsync(await Client.GetAsync($"{Admin}/sections/{seccion}"), HttpStatusCode.OK);
+        Assert.Equal(propias, Ids(detalle.GetProperty("images").EnumerateArray()));
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await PutAsync($"{Admin}/sections/{Guid.CreateVersion7()}/images/order", new { ids = propias })).StatusCode);
+    }
 }

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Sitio.AdminApi.Errors;
 using Sitio.Application.Catalogos;
@@ -5,12 +6,16 @@ using Sitio.Application.Common;
 using Sitio.Application.Contenido;
 using Sitio.Domain.Common;
 using Sitio.Domain.Content;
+using Sitio.Infrastructure.Almacenamiento;
 using Sitio.Infrastructure.Persistence;
 using static Sitio.AdminApi.Modules.ContenidoEndpoints;
 
 namespace Sitio.AdminApi.Modules;
 
-/// <summary>API-021 (secciones: listar, crear y editar) y API-027 (redes sociales del footer).</summary>
+/// <summary>
+/// API-021 (secciones: listar, crear y editar), API-022 (eliminar con imágenes y reordenar) y
+/// API-027 (redes sociales del footer).
+/// </summary>
 public static class SeccionesRedesEndpoints
 {
     public static RouteGroupBuilder MapSeccionesYRedes(this RouteGroupBuilder admin)
@@ -25,20 +30,7 @@ public static class SeccionesRedesEndpoints
 
     private static void MapSecciones(RouteGroupBuilder secciones)
     {
-        secciones.MapGet("/", async (SitioDbContext db, CancellationToken ct) =>
-        {
-            var lista = await db.Sections.AsNoTracking().OrderBy(s => s.SortOrder)
-                .Select(s => new
-                {
-                    Seccion = s,
-                    Conteo = db.SectionImages.Count(i => i.SectionId == s.Id),
-                    Miniatura = db.SectionImages.Where(i => i.SectionId == s.Id).OrderBy(i => i.SortOrder).Select(i => i.ImageKey).FirstOrDefault(),
-                })
-                .ToListAsync(ct);
-            return TypedResults.Ok(lista.Select(x => new SeccionResumen(
-                x.Seccion.Id, x.Seccion.SortOrder, x.Seccion.Title, Layouts.Texto(x.Seccion.Layout), x.Seccion.IsVisible,
-                x.Conteo, x.Miniatura, Modificado(x.Seccion))));
-        });
+        secciones.MapGet("/", async (SitioDbContext db, CancellationToken ct) => TypedResults.Ok(await ListarAsync(db, ct)));
 
         secciones.MapGet("/{id:guid}", async Task<IResult> (Guid id, SitioDbContext db, CancellationToken ct) =>
             await db.Sections.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) is { } seccion
@@ -95,7 +87,74 @@ public static class SeccionesRedesEndpoints
             await db.SaveChangesAsync(ct);
             return TypedResults.Ok(await RespuestaAsync(db, seccion, [], ct));
         });
+
+        // API-022: borra la sección y sus imágenes (BD), recompacta el orden 1..N y, ya confirmado, borra los archivos.
+        secciones.MapDelete("/{id:guid}", async Task<IResult> (Guid id, SitioDbContext db, ProcesadorImagenes procesador, CancellationToken ct) =>
+        {
+            var todas = await db.Sections.OrderBy(s => s.SortOrder).ToListAsync(ct);
+            if (todas.SingleOrDefault(s => s.Id == id) is not { } seccion)
+            {
+                return ApiResults.NoEncontrado("La sección no existe.");
+            }
+
+            // Se quitan explícitamente (no solo por la cascada de la BD) para que pasen por la auditoría.
+            var imagenes = await db.SectionImages.Where(i => i.SectionId == id).ToListAsync(ct);
+            var claves = imagenes.Select(i => i.ImageKey).ToList();
+            db.SectionImages.RemoveRange(imagenes);
+            db.Sections.Remove(seccion);
+            var orden = 1;
+            foreach (var resto in todas.Where(s => s.Id != id))
+            {
+                resto.CambiarOrden(orden++);
+            }
+
+            // Un solo SaveChanges = una transacción; el UNIQUE diferible del orden se revisa al confirmar.
+            await db.SaveChangesAsync(ct);
+            foreach (var clave in claves)
+            {
+                await procesador.BorrarAnteriorAsync(clave, CancellationToken.None);
+            }
+
+            return TypedResults.NoContent();
+        });
+
+        // API-022: la lista debe traer todas las secciones exactamente una vez (repetidos los rechaza el validador).
+        secciones.MapPut("/order", async Task<IResult> (Reordenar cmd, SitioDbContext db, CancellationToken ct) =>
+        {
+            var todas = await db.Sections.ToListAsync(ct);
+            if (!todas.Select(s => s.Id).ToHashSet().SetEquals(cmd.Ids!) || todas.Count != cmd.Ids!.Count)
+            {
+                return OrdenInvalido("Envía todas las secciones, cada una una vez, sin ids de otras entidades.");
+            }
+
+            for (var i = 0; i < cmd.Ids.Count; i++)
+            {
+                todas.Single(s => s.Id == cmd.Ids[i]).CambiarOrden(i + 1);
+            }
+
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Ok(await ListarAsync(db, ct));
+        }).WithValidation<Reordenar>();
     }
+
+    private static async Task<List<SeccionResumen>> ListarAsync(SitioDbContext db, CancellationToken ct)
+    {
+        var lista = await db.Sections.AsNoTracking().OrderBy(s => s.SortOrder)
+            .Select(s => new
+            {
+                Seccion = s,
+                Conteo = db.SectionImages.Count(i => i.SectionId == s.Id),
+                Miniatura = db.SectionImages.Where(i => i.SectionId == s.Id).OrderBy(i => i.SortOrder).Select(i => i.ImageKey).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+        return lista.Select(x => new SeccionResumen(
+            x.Seccion.Id, x.Seccion.SortOrder, x.Seccion.Title, Layouts.Texto(x.Seccion.Layout), x.Seccion.IsVisible,
+            x.Conteo, x.Miniatura, Modificado(x.Seccion))).ToList();
+    }
+
+    /// <summary>API-022 / API-025: 400 en <c>errors.ids</c> cuando la lista de orden no coincide con lo que se reordena.</summary>
+    internal static ValidationProblem OrdenInvalido(string mensaje) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["ids"] = [mensaje] }, title: "Hay datos por corregir.");
 
     private static bool Visible(bool pedida, int imagenes, List<string> avisos)
     {
