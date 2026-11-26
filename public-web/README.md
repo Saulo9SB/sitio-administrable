@@ -172,7 +172,7 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
   - `twitter:card` es `summary_large_image` si hay hero.
   - El JSON-LD `LocalBusiness` (`utils/seo.ts`) omite los campos vacíos y escapa `<`. El plugin de CSP le pone nonce como a todo `<script>`.
 
-## Tienda y catálogo (PUB-013 a PUB-018, PUB-022, PUB-038)
+## Tienda y catálogo (PUB-013 a PUB-019, PUB-022, PUB-023, PUB-038)
 
 Rutas de lectura en `server/api`, con la lógica en `server/utils/tienda.ts` y `server/utils/catalogo.ts`. Una falla de la BD es un 503 con `{ code: 'bd_no_disponible' }`, sin detalles internos.
 
@@ -181,11 +181,14 @@ Rutas de lectura en `server/api`, con la lógica en `server/utils/tienda.ts` y `
 | `GET /api/branches`, `/api/categories`, `/api/brands`, `/api/store` | 60 s | Sucursales activas, categorías y marcas con productos públicos, configuración de la tienda y métodos de pago activos |
 | `GET /api/delivery-zones?sucursal=` | 60 s | Sucursal desconocida o inactiva → 404. Lista vacía hasta que existan las zonas |
 | `GET /api/products?sucursal=&q=&categoria=&marca=&orden=&pagina=` | 30 s por consulta | 24 por página. Búsqueda sin acentos (nombre, SKU, código de barras, descripción corta, marca y categoría) con `fn_public_productos`. `orden`: `relevancia` (por omisión con `q`), `nombre` (sin `q`), `precio_asc`, `precio_desc`. Página < 1 o no entera, orden desconocido o sucursal que no es UUID → 400 `parametro_invalido` con el `campo` |
+| `POST /api/cart/validate` | — | Recibe `{ sucursal, lineas: [{ slug, cantidad, precio }] }` (hasta 50) y devuelve, por línea, el precio y el disponible actuales y sus `cambios` (`precio`, `disponible`, `no_disponible`). No modifica nada. Cuerpo inválido → 400 `carrito_invalido` |
 | `GET /api/products/{slug}?sucursal=` | 30 s | Ficha con descripción completa, unidad, hasta 5 fotos (la principal primero) y disponible de la sucursal (o el total sin ella). No publicado o inexistente → 404 |
 
 - **Sucursal (PUB-016).** `useSucursal()` carga `/api/branches` en el navegador y aplica `resolverSucursal` (`app/utils/sucursal.ts`): con una sola, se usa sin preguntar; con varias, vale la guardada en `localStorage` (`sitio.sucursal`) solo si sigue activa, y si no, `/productos` muestra `SelectorSucursal` antes del catálogo. Sin almacenamiento (modo privado) la elección dura la visita.
 - **Sucursal y tienda en el encabezado (PUB-017).** El layout muestra `AvisoTienda`: la sucursal elegida con "Cambiar" (si hay más de una; lleva a `/productos` con el selector) y, si la tienda está cerrada, el aviso con el mensaje del negocio (`useTienda()` lee `/api/store` una vez).
 - **Catálogo (PUB-018).** `/productos` lee los filtros de la URL (`q`, `categoria`, `marca`, `orden`; `app/utils/catalogo.ts`), así un enlace se puede compartir. La primera página se pinta en el servidor (SEO) y "Cargar más" agrega las siguientes en el navegador. `TarjetaProducto` enlaza a la ficha y marca "Agotado" (menos que la cantidad mínima) o "Últimas piezas" (en el umbral de la tienda o menos). Sin resultados, sugiere cambiar la búsqueda y ofrece "Limpiar filtros".
+- **Tarjeta de producto (PUB-019).** Muestra el precio por unidad ("$18.50 / m") y "Últimas N" cuando quedan en el umbral o menos. "Agregar" pone la cantidad mínima de la unidad y se deshabilita si está agotado. Sin foto, se ve un recuadro con icono.
+- **Revisión del carrito (PUB-023).** Al abrir `/carrito` se llama a `/api/cart/validate`. `aplicarValidacion` actualiza los precios, explica cada cambio y conserva las cantidades. Lo que ya no se vende queda tachado como "Ya no disponible", con "Quitar". Si la revisión falla, el carrito sigue funcionando: el pedido recalcula todo en el servidor.
 - **Carrito (PUB-022).** Funciones puras en `app/utils/carrito.ts` (agregar suma si ya estaba, cambiar, quitar, vaciar) y `useCarrito()`, que guarda en `localStorage` (`sitio.carrito`) y actualiza el contador del encabezado. `plugins/carrito.client.ts` lo recupera al abrir el sitio. Si `localStorage` no está disponible, el carrito vive en memoria. El carrito pertenece a una sucursal: al cambiarla se vacía y se avisa, porque el disponible es otro.
 - **Menú de categorías (PUB-038).** `useMenuCategorias()` lee `/api/categories` y deja solo las de "Mostrar en el menú", en su orden. `BarraCategorias.vue` (escritorio) se desplaza dentro de sí misma y agrupa en "Más" a partir de la novena; en móvil van dentro del menú ☰. La activa lleva `aria-current="page"`. Si la ruta falla, el menú queda con Inicio y Productos, sin error visible.
 

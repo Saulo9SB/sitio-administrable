@@ -41,6 +41,7 @@ export function useCarrito() {
     cambiar: (slug: string, cantidad: number) => fijar(cambiarCantidad(carrito.value, slug, cantidad)),
     quitar: (slug: string) => fijar(quitar(carrito.value, slug)),
     vaciar: () => fijar(vaciar(carrito.value)),
+    reemplazar: (c: Carrito) => fijar(c),
     usarSucursal: (id: string | null) => {
       const r = paraSucursal(carrito.value, id)
       if (r.vaciado) aviso.value = 'Cambiaste de sucursal: vaciamos tu carrito porque las existencias son distintas.'

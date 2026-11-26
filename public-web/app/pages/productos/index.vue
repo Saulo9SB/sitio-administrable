@@ -55,6 +55,21 @@ async function cargarMas() {
 const aplicar = (f: FiltrosCatalogo) => navigateTo({ path: '/productos', query: rutaDesdeFiltros(f) })
 const limpiar = () => navigateTo('/productos')
 
+// PUB-019: "Agregar" pone la cantidad mínima de la unidad; la ficha (PUB-020) permite elegir otra.
+const carrito = useCarrito()
+const agregado = ref('')
+function agregar(p: ProductoResumen) {
+  carrito.agregar({
+    slug: p.slug,
+    nombre: p.nombre,
+    precio: p.precio,
+    unidad: p.unidad,
+    cantidad: p.unidad.cantidadMinima,
+    imagen: p.imagen?.key ?? null,
+  })
+  agregado.value = `Agregaste ${p.nombre} al carrito.`
+}
+
 const titulo = computed(() => {
   const c = categorias.value.find((x) => x.slug === filtros.value.categoria)
   if (c) return c.nombre
@@ -99,6 +114,7 @@ onMounted(cargar)
       </div>
 
       <template v-else-if="data">
+        <p class="solo-lectores" role="status">{{ agregado }}</p>
         <p class="catalogo__total" aria-live="polite">
           {{ total === 1 ? '1 producto' : `${total} productos` }}
         </p>
@@ -108,6 +124,7 @@ onMounted(cargar)
               :producto="p"
               :origen="imagesOrigin"
               :umbral="tienda?.umbralPocasExistencias ?? 0"
+              @agregar="agregar"
             />
           </li>
         </ul>

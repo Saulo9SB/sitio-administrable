@@ -7,6 +7,7 @@ import FiltrosCatalogo from '../../app/components/FiltrosCatalogo.vue'
 import TarjetaProducto from '../../app/components/TarjetaProducto.vue'
 import {
   agregar,
+  aplicarValidacion,
   cambiarCantidad,
   CLAVE_CARRITO,
   desdeTexto,
@@ -122,16 +123,30 @@ describe('catálogo (PUB-018)', () => {
     expect(formatearPrecio(1189.5)).toBe('$1,189.50')
   })
 
-  it('la tarjeta enlaza a la ficha y avisa "Últimas piezas"', () => {
+  it('la tarjeta enlaza a la ficha, muestra precio por unidad y "Últimas N" (PUB-019)', async () => {
     const w = mount(TarjetaProducto, {
       props: { producto: PRODUCTO, origen: 'https://img.test', umbral: 5 },
       global: { stubs: { NuxtLink: RouterLinkStub } },
     })
     expect(w.getComponent(RouterLinkStub).props('to')).toBe('/productos/martillo')
     expect(w.get('h2').text()).toBe('Martillo')
-    expect(w.text()).toContain('$189.50')
-    expect(w.get('[data-testid="estado"]').text()).toBe('Últimas piezas')
+    expect(w.get('[data-testid="precio"]').text()).toBe('$189.50 / pza')
+    expect(w.get('[data-testid="estado"]').text()).toBe('Últimas 3 pza')
     expect(w.get('img').attributes('alt')).toBe('Martillo de uña')
+    await w.get('[data-testid="agregar"]').trigger('click')
+    expect(w.emitted('agregar')![0]![0]).toMatchObject({ slug: 'martillo' })
+  })
+
+  it('agotado deshabilita "Agregar"; sin foto muestra un recuadro', () => {
+    const w = mount(TarjetaProducto, {
+      props: { producto: { ...PRODUCTO, precio: 18.5, unidad: METRO, disponible: 0.4, imagen: null }, origen: 'https://img.test', umbral: 5 },
+      global: { stubs: { NuxtLink: RouterLinkStub } },
+    })
+    expect(w.get('[data-testid="precio"]').text()).toBe('$18.50 / m')
+    expect(w.get('[data-testid="estado"]').text()).toBe('Agotado')
+    expect(w.get('[data-testid="agregar"]').attributes('disabled')).toBeDefined()
+    expect(w.find('img').exists()).toBe(false)
+    expect(w.find('[data-testid="sin-imagen"]').exists()).toBe(true)
   })
 
   it('los filtros emiten al cambiar la categoría y al buscar', async () => {
@@ -166,5 +181,23 @@ describe('encabezado con sucursal y tienda (PUB-017)', () => {
     const w = mount(AvisoTienda, { props: { sucursal: 'Centro', puedeCambiar: false, abierta: true, mensajeCerrada: null } })
     expect(w.find('[data-testid="tienda-cerrada"]').exists()).toBe(false)
     expect(w.find('button').exists()).toBe(false)
+  })
+})
+
+describe('revisión del carrito en el cliente (PUB-023)', () => {
+  it('actualiza precios, explica los cambios y conserva las líneas', () => {
+    const c: Carrito = { sucursalId: 'c', lineas: [linea('a', 2, 10), linea('b', 5, 3), linea('c', 1, 7)] }
+    const r = aplicarValidacion(c, [
+      { slug: 'a', cantidad: 2, precio: 12, precioAnterior: 10, disponible: 10, cambios: ['precio'] },
+      { slug: 'b', cantidad: 5, precio: 3, precioAnterior: 3, disponible: 2, cambios: ['disponible'] },
+      { slug: 'c', cantidad: 1, precio: null, precioAnterior: 7, disponible: 0, cambios: ['no_disponible'] },
+    ])
+    expect(r.carrito.lineas.map((l) => [l.slug, l.precio, l.cantidad])).toEqual([['a', 12, 2], ['b', 3, 5], ['c', 7, 1]])
+    expect(r.mensajes).toEqual([
+      'El precio de a cambió de $10.00 a $12.00.',
+      'De b solo hay 2 pza en esta sucursal.',
+      'c ya no está disponible.',
+    ])
+    expect(r.noDisponibles).toEqual(['c'])
   })
 })

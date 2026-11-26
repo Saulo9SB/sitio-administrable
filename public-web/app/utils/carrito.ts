@@ -123,3 +123,46 @@ export function guardarCarrito(c: Carrito, almacen: Almacen | null = almacenLoca
     return false
   }
 }
+
+/** Respuesta de POST /api/cart/validate (PUB-023). */
+export interface LineaValidada {
+  slug: string
+  cantidad: number
+  precio: number | null
+  precioAnterior: number
+  disponible: number
+  cambios: ('precio' | 'disponible' | 'no_disponible')[]
+}
+
+const pesos = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+
+/**
+ * Aplica la revisión al carrito sin quitar nada: actualiza precios y explica cada cambio. Los
+ * productos que ya no se venden se marcan para que el cliente decida quitarlos.
+ */
+export function aplicarValidacion(c: Carrito, lineas: LineaValidada[]) {
+  const porSlug = new Map(lineas.map((l) => [l.slug, l]))
+  const mensajes: string[] = []
+  const noDisponibles: string[] = []
+  const nuevas = c.lineas.map((l) => {
+    const v = porSlug.get(l.slug)
+    if (!v) return l
+    if (v.cambios.includes('no_disponible')) {
+      noDisponibles.push(l.slug)
+      mensajes.push(`${l.nombre} ya no está disponible.`)
+      return l
+    }
+    if (v.cambios.includes('precio') && v.precio !== null) {
+      mensajes.push(`El precio de ${l.nombre} cambió de ${pesos.format(l.precio)} a ${pesos.format(v.precio)}.`)
+    }
+    if (v.cambios.includes('disponible')) {
+      mensajes.push(
+        v.disponible > 0
+          ? `De ${l.nombre} solo hay ${v.disponible} ${l.unidad.abreviatura} en esta sucursal.`
+          : `${l.nombre} está agotado en esta sucursal.`,
+      )
+    }
+    return v.precio !== null ? { ...l, precio: v.precio } : l
+  })
+  return { carrito: { ...c, lineas: nuevas }, mensajes, noDisponibles }
+}

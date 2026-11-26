@@ -1648,6 +1648,64 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sitio.Domain.Sat.CodigoPostal", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Asentamiento")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("asentamiento");
+
+                    b.Property<string>("Ciudad")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ciudad");
+
+                    b.Property<string>("Cp")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character(5)")
+                        .HasColumnName("cp")
+                        .IsFixedLength();
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Municipio")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("municipio");
+
+                    b.Property<string>("TipoAsentamiento")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("tipo_asentamiento");
+
+                    b.HasKey("Id")
+                        .HasName("pk_codigo_postal");
+
+                    b.HasIndex("Cp", "Asentamiento", "TipoAsentamiento", "Municipio")
+                        .IsUnique()
+                        .HasDatabaseName("ux_codigo_postal_asentamiento");
+
+                    b.ToTable("codigo_postal", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_codigo_postal_formato", "cp ~ '^[0-9]{5}$'");
+                        });
+                });
+
             modelBuilder.Entity("Sitio.Domain.Sat.RegimenFiscal", b =>
                 {
                     b.Property<string>("Clave")

@@ -97,6 +97,21 @@ Toda entidad que herede de `AuditableEntity` (Domain/Common) tiene:
 - **Cuando el SAT publique cambios:** se editan las listas de `CatalogosSatSeed` y se crea una migración nueva que vuelva a llamar a `UpsertSql()`.
 - **Consulta típica** (usos permitidos para un régimen): `RegimenesFiscalesUsosCfdi.Where(x => x.RegimenFiscalClave == "612")`.
 
+### Códigos postales (DB-010)
+
+`codigo_postal` guarda el catálogo nacional de SEPOMEX: un renglón por asentamiento (colonia, fraccionamiento…) con su CP, tipo, municipio, estado y ciudad.
+
+- **Reglas.** El CP tiene 5 dígitos (`ck_codigo_postal_formato`). Un asentamiento no se repite dentro de su CP y municipio (`ux_codigo_postal_asentamiento`); ese índice empieza por `cp`, así que también sirve para la búsqueda por CP (< 50 ms, con prueba). Un CP que no existe devuelve un conjunto vacío.
+- **Semilla mínima.** La migración `CodigosPostales` carga unos cuantos CP de prueba (`CodigosPostalesSeed`).
+- **Catálogo completo (~145 mil renglones).** Se descarga de Correos de México ("Consulta Códigos Postales" → catálogo completo en TXT) y se carga con:
+
+  ```bash
+  dotnet run --project src/Sitio.AdminApi -- importar-sepomex --archivo C:\descargas\CPdescarga.txt
+  ```
+
+  `ImportadorSepomex` lee el archivo en Latin-1, toma las columnas por nombre (`d_codigo`, `d_asenta`, `d_tipo_asenta`, `D_mnpio`, `d_estado`, `d_ciudad`) y descarta, contándolos, los renglones con CP inválido o sin colonia. Carga con `COPY` a una tabla temporal y fusiona: inserta lo nuevo y actualiza estado y ciudad. Repetirlo no duplica. No borra colonias que SEPOMEX quite, porque pueden estar en direcciones de clientes.
+- **Fecha de actualización.** Anotar en este README la fecha del archivo cargado en cada ambiente. Desarrollo: solo la semilla (2026-11-26).
+
 ### Contenido, tema y marcas (DB-004, DB-005, DB-006, DB-047, DB-049)
 
 | Tabla | Contenido | Filas |
@@ -267,6 +282,20 @@ CREATE ROLE sitio_public    LOGIN PASSWORD '<desde el gestor de secretos>' IN RO
 
 - **Reglas en la BD.** Todas las cantidades son ≥ 0, y `reservado` nunca supera a `stock`.
 - **Disponible.** Es `stock − reservado`. Está en la vista `v_existencia` y en `Existencia.Disponible`, porque las columnas generadas piden PostgreSQL 12 y el local es 11.
+
+## Almacenamiento de archivos (API-015)
+
+`IAlmacenamiento` (Application) sube (`SubirAsync(stream, clave, contentType)`) y borra (`BorrarAsync(clave)`) archivos. `AddAlmacenamiento(configuration)` elige la implementación con `Almacenamiento:Proveedor`:
+
+| Proveedor | Uso | Configuración |
+|---|---|---|
+| `local` (por omisión) | Desarrollo y pruebas, mientras no exista R2 (INF-013) | `Almacenamiento:RutaLocal` (por omisión `.almacenamiento`, ignorada por git) |
+| `r2` | Producción: Cloudflare R2 con `AWSSDK.S3` | `R2Endpoint`, `R2Bucket`, `R2AccessKeyId`, `R2SecretAccessKey` (en user-secrets o gestor de secretos) |
+
+- **Claves.** `ClavesAlmacenamiento.Nueva("productos")` da `productos/<uuid v7>`: única por versión. Un archivo nunca se sobrescribe; reemplazar es subir con clave nueva y borrar la anterior (API-018). En R2 se sube con `Cache-Control: public, max-age=31536000, immutable`.
+- **Claves válidas.** Solo minúsculas, dígitos, `-`, `_`, `.` y `/` entre segmentos, sin `..`. Así el proveedor local no puede escribir fuera de su carpeta.
+- **Reintentos.** `AlmacenamientoConReintentos` envuelve siempre al proveedor. Reintenta 3 veces en total, con esperas de 200 ms y 1 s, las fallas de red, 5xx y 429; al final lanza `AlmacenamientoException` (`Transitoria = true`). Las fallas permanentes, como 403 o una clave inválida, no se reintentan.
+- **Pendiente con INF-013.** Probar el proveedor `r2` contra el bucket real.
 
 ## Logs (INF-014)
 

@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ImageOff } from 'lucide-vue-next'
 import ImagenResponsiva from './ImagenResponsiva.vue'
 import { estadoExistencia, formatearPrecio, type ProductoResumen } from '../utils/catalogo'
 
-/** PUB-018: tarjeta del catálogo. Toda la tarjeta enlaza a la ficha (PUB-019). */
+/**
+ * PUB-018/PUB-019: tarjeta del catálogo. Toda la tarjeta enlaza a la ficha; el botón "Agregar"
+ * pone la cantidad mínima en el carrito y se deshabilita si está agotado. Precio por unidad
+ * ("$18.50 / m") y "Últimas N" cuando queda poco.
+ */
 const props = defineProps<{ producto: ProductoResumen; origen: string; umbral: number }>()
+const emit = defineEmits<{ agregar: [producto: ProductoResumen] }>()
 const estado = computed(() => estadoExistencia(props.producto, props.umbral))
+const quedan = computed(() => {
+  const d = props.producto.disponible
+  return `${Number(d.toFixed(props.producto.unidad.decimales))} ${props.producto.unidad.abreviatura}`
+})
 </script>
 
 <template>
@@ -20,19 +30,30 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
         :alto="producto.imagen.height"
         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
       />
-      <div v-else class="tarjeta__sin-imagen" aria-hidden="true" />
+      <div v-else class="tarjeta__sin-imagen" data-testid="sin-imagen">
+        <ImageOff aria-hidden="true" :size="32" />
+        <span class="solo-lectores">Sin foto</span>
+      </div>
     </div>
     <h2 class="tarjeta__nombre">
       <NuxtLink :to="`/productos/${producto.slug}`" class="tarjeta__enlace">{{ producto.nombre }}</NuxtLink>
     </h2>
-    <p class="tarjeta__precio">
-      {{ formatearPrecio(producto.precio) }}
-      <span class="tarjeta__unidad">/ {{ producto.unidad.abreviatura }}</span>
+    <p class="tarjeta__precio" data-testid="precio">
+      {{ formatearPrecio(producto.precio) }} / {{ producto.unidad.abreviatura }}
     </p>
     <p v-if="estado === 'agotado'" class="tarjeta__estado" data-testid="estado">Agotado</p>
     <p v-else-if="estado === 'pocas'" class="tarjeta__estado tarjeta__estado--pocas" data-testid="estado">
-      Últimas piezas
+      Últimas {{ quedan }}
     </p>
+    <button
+      type="button"
+      class="tarjeta__agregar"
+      :disabled="estado === 'agotado'"
+      data-testid="agregar"
+      @click="emit('agregar', producto)"
+    >
+      {{ estado === 'agotado' ? 'Agotado' : 'Agregar' }}<span class="solo-lectores"> {{ producto.nombre }}</span>
+    </button>
   </article>
 </template>
 
@@ -55,8 +76,11 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
   object-fit: cover;
 }
 .tarjeta__sin-imagen {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
+  color: var(--text-muted);
 }
 .tarjeta__nombre {
   margin: 0;
@@ -67,7 +91,7 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
   color: var(--text);
   text-decoration: none;
 }
-/* Toda la tarjeta es clicable sin anidar enlaces. */
+/* Toda la tarjeta es clicable sin anidar enlaces; el botón queda por encima. */
 .tarjeta__enlace::after {
   content: '';
   position: absolute;
@@ -76,7 +100,7 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
 .tarjeta__enlace:focus-visible {
   outline: none;
 }
-.tarjeta:focus-within {
+.tarjeta:has(.tarjeta__enlace:focus-visible) {
   outline: 2px solid var(--focus, var(--primary));
   outline-offset: 4px;
   border-radius: var(--radius-md);
@@ -85,10 +109,6 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
   margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-.tarjeta__unidad {
-  color: var(--text-muted);
-  font-weight: 400;
 }
 .tarjeta__estado {
   margin: 0;
@@ -100,5 +120,22 @@ const estado = computed(() => estadoExistencia(props.producto, props.umbral))
 }
 .tarjeta--agotado .tarjeta__imagen {
   opacity: 0.6;
+}
+.tarjeta__agregar {
+  position: relative;
+  z-index: 1;
+  min-height: var(--size-touch);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font-weight: 600;
+  cursor: pointer;
+}
+.tarjeta__agregar:disabled {
+  border-color: var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 </style>

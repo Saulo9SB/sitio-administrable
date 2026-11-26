@@ -64,3 +64,6 @@ db/data/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# API-015: almacenamiento local (sustituto de R2 en desarrollo)
+.almacenamiento/

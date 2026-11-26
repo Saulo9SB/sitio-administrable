@@ -1,35 +1,90 @@
 <script setup lang="ts">
 import { MAXIMO_POR_LINEA } from '../utils/cantidad'
+import { aplicarValidacion, type LineaValidada } from '../utils/carrito'
 import { formatearPrecio } from '../utils/catalogo'
 
-/** PUB-022: carrito con cambiar, quitar y vaciar. El checkout llega en tareas posteriores. */
+/**
+ * PUB-022/PUB-023: carrito con cambiar, quitar y vaciar. Al abrirlo se revisa contra los precios y
+ * existencias actuales (POST /api/cart/validate); lo que cambió se explica y el carrito se conserva.
+ */
 useHead({ title: 'Carrito' })
-const { carrito, aviso, subtotal, cambiar, quitar, vaciar } = useCarrito()
+const { carrito, aviso, subtotal, cambiar, quitar, vaciar, reemplazar } = useCarrito()
+
+const cambios = ref<string[]>([])
+const noDisponibles = ref<string[]>([])
+const revisando = ref(false)
+
+async function revisar() {
+  const c = carrito.value
+  if (!c.sucursalId || c.lineas.length === 0) return
+  revisando.value = true
+  try {
+    const r = await $fetch<{ lineas: LineaValidada[]; hayCambios: boolean }>('/api/cart/validate', {
+      method: 'POST',
+      body: {
+        sucursal: c.sucursalId,
+        lineas: c.lineas.map((l) => ({ slug: l.slug, cantidad: l.cantidad, precio: l.precio })),
+      },
+    })
+    const aplicado = aplicarValidacion(carrito.value, r.lineas)
+    reemplazar(aplicado.carrito)
+    cambios.value = aplicado.mensajes
+    noDisponibles.value = aplicado.noDisponibles
+  } catch {
+    // Sin revisión no se bloquea el carrito: el pedido recalcula todo en el servidor.
+  } finally {
+    revisando.value = false
+  }
+}
+
+function quitarLinea(slug: string) {
+  quitar(slug)
+  noDisponibles.value = noDisponibles.value.filter((s) => s !== slug)
+}
+
+onMounted(revisar)
 </script>
 
 <template>
   <section class="contenedor pagina">
     <h1>Carrito</h1>
     <p v-if="aviso" class="carrito__aviso" role="status">{{ aviso }}</p>
+    <div v-if="cambios.length" class="carrito__aviso" role="status" data-testid="cambios-carrito">
+      <p><strong>Algunos productos cambiaron desde que los agregaste:</strong></p>
+      <ul>
+        <li v-for="m in cambios" :key="m">{{ m }}</li>
+      </ul>
+    </div>
 
     <template v-if="carrito.lineas.length">
-      <ul class="carrito__lineas">
-        <li v-for="l in carrito.lineas" :key="l.slug" class="carrito__linea" data-testid="linea-carrito">
+      <ul class="carrito__lineas" :aria-busy="revisando">
+        <li
+          v-for="l in carrito.lineas"
+          :key="l.slug"
+          class="carrito__linea"
+          :class="{ 'carrito__linea--no-disponible': noDisponibles.includes(l.slug) }"
+          data-testid="linea-carrito"
+        >
           <NuxtLink :to="`/productos/${l.slug}`" class="carrito__nombre">{{ l.nombre }}</NuxtLink>
-          <span class="carrito__precio">{{ formatearPrecio(l.precio) }} / {{ l.unidad.abreviatura }}</span>
-          <SelectorCantidad
-            :model-value="l.cantidad"
-            :regla="{
-              minimo: l.unidad.cantidadMinima,
-              incremento: l.unidad.incremento,
-              decimales: l.unidad.decimales,
-              unidad: l.unidad.abreviatura,
-            }"
-            :disponible="MAXIMO_POR_LINEA"
-            :etiqueta="`Cantidad de ${l.nombre}`"
-            @update:model-value="(v: number) => cambiar(l.slug, v)"
-          />
-          <button type="button" class="carrito__quitar" @click="quitar(l.slug)">
+          <template v-if="noDisponibles.includes(l.slug)">
+            <span class="carrito__etiqueta">Ya no disponible</span>
+          </template>
+          <template v-else>
+            <span class="carrito__precio">{{ formatearPrecio(l.precio) }} / {{ l.unidad.abreviatura }}</span>
+            <SelectorCantidad
+              :model-value="l.cantidad"
+              :regla="{
+                minimo: l.unidad.cantidadMinima,
+                incremento: l.unidad.incremento,
+                decimales: l.unidad.decimales,
+                unidad: l.unidad.abreviatura,
+              }"
+              :disponible="MAXIMO_POR_LINEA"
+              :etiqueta="`Cantidad de ${l.nombre}`"
+              @update:model-value="(v: number) => cambiar(l.slug, v)"
+            />
+          </template>
+          <button type="button" class="carrito__quitar" @click="quitarLinea(l.slug)">
             Quitar<span class="solo-lectores"> {{ l.nombre }}</span>
           </button>
         </li>
@@ -60,6 +115,17 @@ const { carrito, aviso, subtotal, cambiar, quitar, vaciar } = useCarrito()
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--border);
 }
+.carrito__linea--no-disponible .carrito__nombre {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.carrito__etiqueta {
+  justify-self: start;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  font: var(--text-label, inherit);
+}
 .carrito__nombre {
   font-weight: 600;
   color: var(--text);
@@ -85,5 +151,8 @@ const { carrito, aviso, subtotal, cambiar, quitar, vaciar } = useCarrito()
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
+}
+.carrito__aviso ul {
+  margin: var(--space-1) 0 0;
 }
 </style>

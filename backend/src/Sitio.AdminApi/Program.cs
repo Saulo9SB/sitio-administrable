@@ -10,6 +10,7 @@ using Sitio.AdminApi.Modules;
 using Sitio.AdminApi.Security;
 using Sitio.Application.Common;
 using Sitio.Infrastructure;
+using Sitio.Infrastructure.Almacenamiento;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,6 +36,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>(); // auditoría (DB-002): updated_by = usuario HTTP
 builder.Services.AddScoped<IFiltroSucursal, FiltroSucursalHttp>(); // SEC-009: filtro por sucursal
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddAlmacenamiento(builder.Configuration);
 builder.Services.AddSitioHealthChecks(connectionString!);
 
 // ---- Sesión (SEC-001/SEC-002): Identity con cookie segura, bloqueo y límite de intentos de login.
@@ -74,6 +76,12 @@ var app = builder.Build();
 if (SeedAdmin.EsComando(args))
 {
     return await SeedAdmin.EjecutarAsync(args, app.Services, Console.Out, SeedAdmin.LeerClaveDeConsola).ConfigureAwait(false);
+}
+
+// DB-010: `dotnet run -- importar-sepomex --archivo CPdescarga.txt` carga el catálogo de códigos postales y termina.
+if (ImportarSepomex.EsComando(args))
+{
+    return await ImportarSepomex.EjecutarAsync(args, app.Services, Console.Out).ConfigureAwait(false);
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();

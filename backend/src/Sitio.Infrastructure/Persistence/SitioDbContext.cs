@@ -37,6 +37,8 @@ public sealed class SitioDbContext(DbContextOptions<SitioDbContext> options, IFi
 
     public DbSet<ClaveProdServ> ClavesProdServ => Set<ClaveProdServ>();
 
+    public DbSet<CodigoPostal> CodigosPostales => Set<CodigoPostal>();
+
     public DbSet<ClaveUnidad> ClavesUnidad => Set<ClaveUnidad>();
 
     public DbSet<SiteSettings> SiteSettings => Set<SiteSettings>();
