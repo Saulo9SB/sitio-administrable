@@ -39,4 +39,11 @@ public sealed class SiteSettings : AuditableEntity
         Title = title;
         Objective = objective;
     }
+
+    /// <summary>API-020: nueva imagen principal (clave ya subida) con su texto alternativo ya validado.</summary>
+    public void CambiarHero(string imageKey, string alt)
+    {
+        HeroImageKey = imageKey;
+        HeroImageAlt = alt;
+    }
 }

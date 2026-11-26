@@ -48,7 +48,7 @@ public static class ContenidoEndpoints
 
     internal static Modificacion Modificado(AuditableEntity e) => new(e.UpdatedAt, e.UpdatedBy);
 
-    private static HomeResponse Respuesta(SiteSettings s) =>
+    internal static HomeResponse Respuesta(SiteSettings s) =>
         new(s.Title, s.Objective, s.HeroImageKey, s.HeroImageAlt, Modificado(s));
 
     private static FooterResponse Respuesta(FooterSettings f) =>

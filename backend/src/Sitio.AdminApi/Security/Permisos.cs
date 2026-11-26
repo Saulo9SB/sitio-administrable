@@ -32,6 +32,7 @@ public static class PermisosPorRuta
         ("/api/admin/home", Permisos.ContenidoVer, Permisos.ContenidoEditar),
         ("/api/admin/footer", Permisos.ContenidoVer, Permisos.ContenidoEditar),
         ("/api/admin/sections", Permisos.ContenidoVer, Permisos.ContenidoEditar),
+        ("/api/admin/section-images", Permisos.ContenidoVer, Permisos.ContenidoEditar), // API-024
         ("/api/admin/tema", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/store-settings", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/payment-methods", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),

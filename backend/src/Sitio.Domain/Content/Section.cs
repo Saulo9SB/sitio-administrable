@@ -19,7 +19,7 @@ public sealed class Section : AuditableEntity
     public const int TitleMaxLength = 120;
     public const int DescriptionMaxLength = 2000;
 
-    /// <summary>Límites prácticos de RN-14; los aplica la API.</summary>
+    /// <summary>Límites prácticos de RN-14; los aplica la API. El de imágenes también la BD (trigger, API-024).</summary>
     public const int MaxSections = 50;
     public const int MaxImagesPerSection = 30;
 
@@ -88,4 +88,11 @@ public sealed class SectionImage : AuditableEntity
     public int Width { get; private set; }
 
     public int Height { get; private set; }
+
+    /// <summary>API-024: texto alternativo y leyenda ya limpios y validados (leyenda vacía → null).</summary>
+    public void Editar(string altText, string? caption)
+    {
+        AltText = altText;
+        Caption = caption;
+    }
 }

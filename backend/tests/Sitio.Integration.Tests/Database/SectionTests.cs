@@ -99,6 +99,24 @@ public class SectionTests(PostgreSqlFixture db) : SchemaTestBase(db)
     public Task Image_for_missing_section_is_rejected() =>
         AssertRejectedByAsync("fk_section_image_section_section_id", InsertImage(I1, S1, 1));
 
+    /// <summary>API-024: el trigger del máximo (30 por sección) protege aunque la API no lo revise.</summary>
+    private static string Insert30Images(string sectionId) =>
+        "INSERT INTO section_image (id, section_id, image_key, alt_text, sort_order, width, height, created_at, updated_at, updated_by) " +
+        $"SELECT md5('{sectionId}' || g)::uuid, '{sectionId}', 'secciones/x' || g, 'Ramo de rosas', g, 1600, 900, {Audit} FROM generate_series(1, 30) g;";
+
+    [Fact]
+    public Task Thirty_images_per_section_are_accepted() => AssertAcceptedAsync(InsertSection(S1, 1) + Insert30Images(S1));
+
+    [Fact]
+    public Task Image_31_in_a_section_is_rejected() => AssertRejectedByAsync(
+        "ck_section_image_maximo", InsertSection(S1, 1) + Insert30Images(S1) + InsertImage(I1, S1, 31));
+
+    [Fact]
+    public Task Moving_an_image_to_a_full_section_is_rejected() => AssertRejectedByAsync(
+        "ck_section_image_maximo",
+        InsertSection(S1, 1) + InsertSection(S2, 2) + Insert30Images(S1) + InsertImage(I2, S2, 1) +
+        $"UPDATE section_image SET section_id = '{S1}', sort_order = 31 WHERE id = '{I2}';");
+
     [Fact]
     public Task Deleting_a_section_deletes_its_images() => InRollbackAsync(async sql =>
     {

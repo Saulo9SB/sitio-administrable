@@ -37,7 +37,7 @@ GET pide el de lectura; POST, PUT, PATCH y DELETE, el de escritura.
 
 | Ruta (`/api/admin…`) | Lectura | Escritura |
 |---|---|---|
-| `/home`, `/footer`, `/sections` | contenido.ver | contenido.editar |
+| `/home`, `/footer`, `/sections`, `/section-images` | contenido.ver | contenido.editar |
 | `/tema` (PUT), `/tema/paletas`, `/store-settings`, `/payment-methods` | configuracion.ver | configuracion.editar |
 | `/empresas`, `/sucursales`, `/almacenes`, `/catalogos/regimen-capital` | configuracion.ver | configuracion.editar |
 | `/sale-types`, `/delivery-zones` | configuracion.ver | configuracion.editar |

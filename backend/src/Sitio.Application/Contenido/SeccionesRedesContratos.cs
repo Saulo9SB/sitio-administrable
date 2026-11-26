@@ -109,3 +109,34 @@ public sealed class EditarRedSocialValidator : AbstractValidator<EditarRedSocial
 
 /// <summary>API-023: ocultar o mostrar una sección.</summary>
 public sealed record CambiarVisibilidad(bool Visible);
+
+// ---------------- API-024: Imágenes de sección ----------------
+
+/// <summary>
+/// API-020 y API-024: reglas del alt (obligatorio, 5–150) y de la leyenda (opcional, ≤ 300) para los
+/// formularios multipart, que no pasan por FluentValidation. Mismos mensajes que <see cref="ReglasComunes"/>.
+/// Reciben el texto ya normalizado; devuelven el mensaje de error o <c>null</c>.
+/// </summary>
+public static class TextosImagen
+{
+    public static string? ErrorAlt(string? alt) =>
+        alt is null ? "Es obligatorio."
+        : alt.Length is < ImageLimits.AltMinLength or > ImageLimits.AltMaxLength
+            ? $"Debe tener entre {ImageLimits.AltMinLength} y {ImageLimits.AltMaxLength} caracteres."
+            : null;
+
+    public static string? ErrorLeyenda(string? leyenda) =>
+        leyenda is { Length: > ImageLimits.CaptionMaxLength } ? $"Máximo {ImageLimits.CaptionMaxLength} caracteres." : null;
+}
+
+/// <summary>API-024: editar el texto alternativo (obligatorio, 5–150) y la leyenda (opcional, ≤ 300) de una imagen de sección.</summary>
+public sealed record EditarImagenSeccion(string? Alt, string? Leyenda);
+
+public sealed class EditarImagenSeccionValidator : AbstractValidator<EditarImagenSeccion>
+{
+    public EditarImagenSeccionValidator()
+    {
+        RuleFor(x => Normalizar.Texto(x.Alt)).TextoObligatorio(ImageLimits.AltMinLength, ImageLimits.AltMaxLength).OverridePropertyName("alt");
+        RuleFor(x => Normalizar.Texto(x.Leyenda)).TextoOpcional(ImageLimits.CaptionMaxLength).OverridePropertyName("leyenda");
+    }
+}

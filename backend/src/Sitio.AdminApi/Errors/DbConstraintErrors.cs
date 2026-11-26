@@ -38,6 +38,7 @@ public static class DbConstraintErrors
         ["ck_producto_publicado_categoria"] = ("producto_sin_categoria_activa", "Un producto publicado necesita una categoría principal activa."),
         ["ck_producto_publicable"] = ("producto_incompleto", "Un producto publicado no puede quedarse sin un dato obligatorio."),
         ["ux_producto_nombre_activo"] = ("nombre_duplicado", "Ya existe un producto con ese nombre."),
+        ["ck_section_image_maximo"] = ("limite_imagenes", "Una sección admite como máximo 30 imágenes."),
     };
 
     /// <summary>Devuelve el ProblemDetails si la excepción es una violación de restricción; si no, <c>null</c>.</summary>
