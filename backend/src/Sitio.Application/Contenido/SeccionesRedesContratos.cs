@@ -140,3 +140,12 @@ public sealed class EditarImagenSeccionValidator : AbstractValidator<EditarImage
         RuleFor(x => Normalizar.Texto(x.Leyenda)).TextoOpcional(ImageLimits.CaptionMaxLength).OverridePropertyName("leyenda");
     }
 }
+
+// ---------------- API-025: Eliminar imagen de sección ----------------
+
+/// <summary>
+/// API-025: respuesta de <c>DELETE /section-images/{id}</c>. Si era la última imagen de una sección visible,
+/// la sección se oculta (RN-11): <c>SeccionOculta</c> = true, <c>Mensaje</c> lo explica y <c>Seccion.Avisos</c>
+/// incluye <see cref="AvisosContenido.SeccionOcultaSinImagenes"/>.
+/// </summary>
+public sealed record ImagenSeccionEliminada(bool SeccionOculta, string? Mensaje, SeccionResponse Seccion);
