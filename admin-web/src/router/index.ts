@@ -28,6 +28,7 @@ declare module 'vue-router' {
 const VISTAS: Record<string, () => Promise<unknown>> = {
   identidad: () => import('../views/IdentidadView.vue'), // ADM-039, ADM-041
   'contenido-inicio': () => import('../views/HomeContenidoView.vue'), // ADM-014
+  'contenido-footer': () => import('../views/FooterContenidoView.vue'), // ADM-018
   marcas: () => import('../views/MarcasView.vue'), // ADM-042
   'unidades-medida': () => import('../views/UnidadesMedidaView.vue'), // ADM-019
   clientes: () => import('../views/ClientesView.vue'), // ADM-036
