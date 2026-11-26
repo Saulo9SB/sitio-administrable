@@ -1,15 +1,18 @@
-/** Categoría que aparece en el menú público (D-53). La llena PUB-038 desde /api/categories. */
-export interface CategoriaMenu {
-  nombre: string
-  slug: string
-}
+import { categoriasDelMenu, type CategoriaMenu } from '../utils/menu'
+
+export type { CategoriaMenu }
 
 /**
- * Categorías marcadas con "Mostrar en el menú". Mientras no exista la ruta pública
- * (PUB-013/PUB-038) queda vacía y el menú muestra solo Inicio y Productos.
+ * PUB-038: categorías marcadas con "Mostrar en el menú", desde /api/categories. Si la ruta falla,
+ * la lista queda vacía y el menú muestra solo Inicio y Productos, sin error visible.
  */
 export function useMenuCategorias() {
-  return useState<CategoriaMenu[]>('menu-categorias', () => [])
+  const { data } = useAsyncData(
+    'menu-categorias',
+    () => $fetch('/api/categories').then(categoriasDelMenu, () => []),
+    { default: () => [] as CategoriaMenu[] },
+  )
+  return computed(() => data.value ?? [])
 }
 
 /** Unidades en el carrito, para el contador del encabezado. La llena el carrito (PUB-022). */

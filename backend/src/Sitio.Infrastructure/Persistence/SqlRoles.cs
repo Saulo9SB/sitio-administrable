@@ -219,6 +219,73 @@ public static class SqlRoles
         GRANT SELECT ON v_public_sucursal, v_public_marca, v_public_metodo_pago TO {{AdminApi}}, {{Public}};
         """;
 
+    /// <summary>
+    /// PUB-014/PUB-015: lo disponible de cada producto público por sucursal activa. Como en
+    /// v_public_producto, solo vende el almacén principal de cada sucursal.
+    /// </summary>
+    public const string CreateVistaDisponibilidad =
+        $$"""
+        CREATE VIEW v_public_disponibilidad AS
+        SELECT e.producto_id, a.sucursal_id, sum(e.stock - e.reservado) AS disponible
+          FROM existencia e
+          JOIN almacen a ON a.id = e.almacen_id AND a.activo AND a.es_principal
+          JOIN v_public_sucursal s ON s.id = a.sucursal_id
+          JOIN v_public_producto p ON p.id = e.producto_id
+         GROUP BY e.producto_id, a.sucursal_id;
+
+        REVOKE ALL ON v_public_disponibilidad FROM {{AdminApi}};
+        GRANT SELECT ON v_public_disponibilidad TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaDisponibilidad = "DROP VIEW v_public_disponibilidad;";
+
+    /// <summary>
+    /// PUB-014: búsqueda del catálogo público. El término se normaliza igual que <c>busqueda</c> (sin
+    /// acentos) y se escapan los comodines de LIKE. Orden: relevancia (empieza con el término, lo
+    /// contiene en el nombre, en otro campo), precio o nombre. Con sucursal, el disponible es el de
+    /// su almacén principal; sin ella, el total. <c>total</c> repite el número de coincidencias.
+    /// </summary>
+    public const string CreateFnPublicProductos =
+        $$"""
+        CREATE FUNCTION fn_public_productos(p_q text, p_categoria text, p_marca text, p_sucursal uuid,
+                                            p_orden text, p_limite int, p_desplazamiento int)
+        RETURNS TABLE (slug text, nombre text, descripcion_corta text, precio numeric, unidad_abreviatura text,
+                       unidad_decimales int, unidad_cantidad_minima numeric, unidad_incremento numeric,
+                       disponible numeric, imagen jsonb, categorias jsonb, marcas jsonb, total bigint)
+        LANGUAGE sql STABLE AS $$
+            WITH t AS (
+                SELECT replace(replace(replace(normalizar_nombre(nullif(btrim(p_q), '')), '\', '\'), '%', '\%'), '_', '\_') AS q
+            ), f AS (
+                SELECT p.*,
+                       CASE WHEN p_sucursal IS NULL THEN p.disponible ELSE coalesce(d.disponible, 0) END AS disp,
+                       CASE WHEN t.q IS NULL THEN 0
+                            WHEN normalizar_nombre(p.nombre) LIKE t.q || '%' THEN 0
+                            WHEN normalizar_nombre(p.nombre) LIKE '%' || t.q || '%' THEN 1
+                            ELSE 2 END AS relevancia
+                  FROM v_public_producto p
+                 CROSS JOIN t
+                  LEFT JOIN v_public_disponibilidad d ON d.producto_id = p.id AND d.sucursal_id = p_sucursal
+                 WHERE (t.q IS NULL OR p.busqueda LIKE '%' || t.q || '%')
+                   AND (p_categoria IS NULL OR p.categorias @> jsonb_build_array(jsonb_build_object('slug', p_categoria)))
+                   AND (p_marca IS NULL OR p.marcas @> jsonb_build_array(jsonb_build_object('slug', p_marca)))
+            )
+            SELECT f.slug::text, f.nombre::text, f.descripcion_corta::text, f.precio::numeric, f.unidad_abreviatura::text,
+                   f.unidad_decimales::int, f.unidad_cantidad_minima::numeric, f.unidad_incremento::numeric,
+                   f.disp::numeric, f.imagenes -> 0, f.categorias, f.marcas, count(*) OVER ()
+              FROM f
+             ORDER BY CASE WHEN p_orden = 'precio_asc' THEN f.precio END ASC NULLS LAST,
+                      CASE WHEN p_orden = 'precio_desc' THEN f.precio END DESC NULLS LAST,
+                      CASE WHEN p_orden = 'relevancia' THEN f.relevancia END,
+                      normalizar_nombre(f.nombre), f.slug
+             LIMIT p_limite OFFSET p_desplazamiento
+        $$;
+
+        REVOKE ALL ON FUNCTION fn_public_productos(text, text, text, uuid, text, int, int) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_public_productos(text, text, text, uuid, text, int, int) TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropFnPublicProductos = "DROP FUNCTION fn_public_productos(text, text, text, uuid, text, int, int);";
+
     public const string DropVistasPublicasTienda = "DROP VIEW v_public_metodo_pago; DROP VIEW v_public_marca; DROP VIEW v_public_sucursal;";
 
     /// <summary>

@@ -172,6 +172,20 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
   - `twitter:card` es `summary_large_image` si hay hero.
   - El JSON-LD `LocalBusiness` (`utils/seo.ts`) omite los campos vacíos y escapa `<`. El plugin de CSP le pone nonce como a todo `<script>`.
 
+## Tienda y catálogo (PUB-013 a PUB-016, PUB-038)
+
+Rutas de lectura en `server/api`, con la lógica en `server/utils/tienda.ts` y `server/utils/catalogo.ts`. Una falla de la BD es un 503 con `{ code: 'bd_no_disponible' }`, sin detalles internos.
+
+| Ruta | Caché | Notas |
+|---|---|---|
+| `GET /api/branches`, `/api/categories`, `/api/brands`, `/api/store` | 60 s | Sucursales activas, categorías y marcas con productos públicos, configuración de la tienda y métodos de pago activos |
+| `GET /api/delivery-zones?sucursal=` | 60 s | Sucursal desconocida o inactiva → 404. Lista vacía hasta que existan las zonas |
+| `GET /api/products?sucursal=&q=&categoria=&marca=&orden=&pagina=` | 30 s por consulta | 24 por página. Búsqueda sin acentos (nombre, SKU, código de barras, descripción corta, marca y categoría) con `fn_public_productos`. `orden`: `relevancia` (por omisión con `q`), `nombre` (sin `q`), `precio_asc`, `precio_desc`. Página < 1 o no entera, orden desconocido o sucursal que no es UUID → 400 `parametro_invalido` con el `campo` |
+| `GET /api/products/{slug}?sucursal=` | 30 s | Ficha con descripción completa, unidad, hasta 5 fotos (la principal primero) y disponible de la sucursal (o el total sin ella). No publicado o inexistente → 404 |
+
+- **Sucursal (PUB-016).** `useSucursal()` carga `/api/branches` en el navegador y aplica `resolverSucursal` (`app/utils/sucursal.ts`): con una sola, se usa sin preguntar; con varias, vale la guardada en `localStorage` (`sitio.sucursal`) solo si sigue activa, y si no, `/productos` muestra `SelectorSucursal` antes del catálogo. Sin almacenamiento (modo privado) la elección dura la visita.
+- **Menú de categorías (PUB-038).** `useMenuCategorias()` lee `/api/categories` y deja solo las de "Mostrar en el menú", en su orden. `BarraCategorias.vue` (escritorio) se desplaza dentro de sí misma y agrupa en "Más" a partir de la novena; en móvil van dentro del menú ☰. La activa lleva `aria-current="page"`. Si la ruta falla, el menú queda con Inicio y Productos, sin error visible.
+
 ## Pruebas
 
 - Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.

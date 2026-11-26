@@ -14,6 +14,9 @@ const etiquetaCarrito = computed(() =>
   cantidad.value === 1 ? 'Carrito, 1 producto' : `Carrito, ${cantidad.value} productos`,
 )
 const busqueda = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
+const categoriaActiva = computed(() =>
+  typeof route.query.categoria === 'string' ? route.query.categoria : null,
+)
 
 async function abrir() {
   abierto.value = true
@@ -89,18 +92,12 @@ watch(() => route.fullPath, () => cerrar(false))
       </NuxtLink>
     </div>
 
-    <nav v-if="categorias.length" class="categorias" aria-label="Categorías" data-testid="menu-categorias">
-      <ul class="contenedor">
-        <li v-for="c in categorias" :key="c.slug">
-          <NuxtLink
-            :to="{ path: '/productos', query: { categoria: c.slug } }"
-            :aria-current="route.query.categoria === c.slug ? 'page' : undefined"
-          >
-            {{ c.nombre }}
-          </NuxtLink>
-        </li>
-      </ul>
-    </nav>
+    <BarraCategorias
+      v-if="categorias.length"
+      class="encabezado__categorias"
+      :categorias="categorias"
+      :activa="categoriaActiva"
+    />
 
     <div v-show="abierto" id="menu-movil" ref="panel" class="menu-movil" data-testid="menu-movil">
       <nav aria-label="Menú">
@@ -112,7 +109,11 @@ watch(() => route.fullPath, () => cerrar(false))
           <p class="menu-movil__titulo">Categorías</p>
           <ul>
             <li v-for="c in categorias" :key="c.slug">
-              <NuxtLink :to="{ path: '/productos', query: { categoria: c.slug } }">{{ c.nombre }}</NuxtLink>
+              <NuxtLink
+                :to="{ path: '/productos', query: { categoria: c.slug } }"
+                :aria-current="categoriaActiva === c.slug ? 'page' : undefined"
+                >{{ c.nombre }}</NuxtLink
+              >
             </li>
           </ul>
         </template>
@@ -231,21 +232,10 @@ watch(() => route.fullPath, () => cerrar(false))
   place-items: center;
 }
 
-/* Barra de categorías: se desplaza dentro de sí misma, nunca la página. */
-.categorias {
+/* Barra de categorías (PUB-038): solo en escritorio; en móvil van dentro del menú ☰. */
+.encabezado__categorias {
   display: none;
-  border-top: 1px solid var(--border);
 }
-.categorias ul {
-  display: flex;
-  gap: var(--space-1);
-  margin: 0 auto;
-  padding-block: var(--space-1);
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.categorias a,
 .encabezado__nav a {
   display: inline-flex;
   align-items: center;
@@ -257,11 +247,9 @@ watch(() => route.fullPath, () => cerrar(false))
   white-space: nowrap;
   font-weight: 500;
 }
-.categorias a:hover,
 .encabezado__nav a:hover {
   background: var(--surface-sunken);
 }
-.categorias a[aria-current='page'],
 .encabezado__nav a[aria-current='page'] {
   background: var(--primary-soft);
   color: var(--primary);
@@ -327,7 +315,7 @@ watch(() => route.fullPath, () => cerrar(false))
   .encabezado__logo img {
     height: 40px;
   }
-  .categorias {
+  .encabezado__categorias {
     display: block;
   }
 }

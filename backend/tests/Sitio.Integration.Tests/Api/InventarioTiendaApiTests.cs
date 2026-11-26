@@ -72,6 +72,83 @@ public class InventarioTiendaApiTests(PostgreSqlFixture db) : AdminApiDbTestBase
         Assert.Equal(HttpStatusCode.Forbidden, (await vendedor.GetAsync($"{Admin}/inventory")).StatusCode);
     }
 
+    private async Task<(string Slug, Guid Producto, Guid Almacen, Guid Sucursal)> ProductoConAlmacenAsync(string abreviatura, string unidad = "PZA")
+    {
+        var (_, sucursal) = await SucursalAsync(abreviatura);
+        var slug = $"ent-{Guid.NewGuid():N}";
+        await ExecCommittedAsync(
+            "INSERT INTO producto (id,nombre,slug,estado,unidad_medida_id,vender_en_linea,created_at,updated_at,updated_by) " +
+            $"VALUES (md5('{slug}')::uuid,'Prod {slug}','{slug}','borrador',(SELECT id FROM unidad_medida WHERE clave='{unidad}'),false,now(),now(),'qa');");
+        Guid almacen = default;
+        await InRollbackAsync(async sql => almacen = await sql.ScalarAsync<Guid>($"SELECT id FROM almacen WHERE sucursal_id = '{sucursal}' AND codigo = 'A01'"));
+        return (slug, await IdProductoAsync(slug), almacen, sucursal);
+    }
+
+    [Fact]
+    public async Task Entry_adds_stock_and_records_the_movement()
+    {
+        var (slug, producto, almacen, _) = await ProductoConAlmacenAsync("ENTRADA");
+        var r = await JsonAsync(await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 6, referencia = "Factura 12" }), HttpStatusCode.OK);
+        Assert.Equal(6m, r.GetProperty("stock").GetDecimal());
+        await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 4 });
+        long movimientos = 0;
+        await InRollbackAsync(async sql => movimientos = await sql.ScalarAsync<long>(
+            $"SELECT count(*) FROM movimiento_inventario WHERE producto_id = md5('{slug}')::uuid AND tipo = 'entrada'"));
+        Assert.Equal(2L, movimientos);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public async Task Entry_with_non_positive_quantity_is_400(int cantidad)
+    {
+        var (_, producto, almacen, _) = await ProductoConAlmacenAsync("CERO");
+        var r = await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Entry_with_too_many_decimals_is_400()
+    {
+        var (_, producto, almacen, _) = await ProductoConAlmacenAsync("DECIM");
+        var r = await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 1.5m });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Stocker_cannot_enter_into_another_branch()
+    {
+        var (_, producto, ajeno, _) = await ProductoConAlmacenAsync("AJENA");
+        var (_, propia) = await SucursalAsync("PROPIA");
+        var correo = $"alm{Guid.NewGuid():N}"[..12] + "@sitio.test";
+        await AsegurarUsuarioAsync(Factory, correo, ClaveAdmin, esAdministrador: false, sucursalId: propia);
+        await ExecCommittedAsync($"UPDATE usuario SET rol_id = md5('rol:almacenista')::uuid WHERE email = '{correo}'");
+        using var almacenista = ClienteAnonimo(Factory);
+        UsarTokenCsrf(almacenista, await almacenista.PostAsJsonAsync($"{Admin}/auth/login", new { correo, contrasena = ClaveAdmin }));
+
+        var r = await almacenista.PostAsJsonAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = ajeno, cantidad = 1 });
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Minimum_drives_the_alerts()
+    {
+        var (_, producto, almacen, _) = await ProductoConAlmacenAsync("MINIMO");
+        await PostAsync($"{Admin}/inventory/entries", new { productoId = producto, almacenId = almacen, cantidad = 3 });
+
+        var r = await Client.PutAsJsonAsync($"{Admin}/inventory/{producto}/{almacen}/minimum", new { minimo = 5 });
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        var alertas = await JsonAsync(await Client.GetAsync($"{Admin}/inventory/alerts"), HttpStatusCode.OK);
+        Assert.Contains(alertas.EnumerateArray(), a => a.GetProperty("productoId").GetGuid() == producto);
+
+        await Client.PutAsJsonAsync($"{Admin}/inventory/{producto}/{almacen}/minimum", new { minimo = 2 });
+        alertas = await JsonAsync(await Client.GetAsync($"{Admin}/inventory/alerts"), HttpStatusCode.OK);
+        Assert.DoesNotContain(alertas.EnumerateArray(), a => a.GetProperty("productoId").GetGuid() == producto);
+
+        var negativo = await Client.PutAsJsonAsync($"{Admin}/inventory/{producto}/{almacen}/minimum", new { minimo = -1 });
+        Assert.Equal(HttpStatusCode.BadRequest, negativo.StatusCode);
+    }
+
     [Fact]
     public async Task Public_store_views_list_active_branches_and_payment_methods() => await InRollbackAsync(async sql =>
     {

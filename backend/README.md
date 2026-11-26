@@ -177,9 +177,12 @@ La migración `RolesBd` crea tres **roles de grupo** sin `LOGIN` ni contraseña,
 | `__EFMigrationsHistory` | — | — | — |
 | Secuencias (`sku_seq`…) | `USAGE`, `SELECT` | — | — |
 | `v_public_tema` (DB-048), `v_public_page` (DB-007) | `SELECT` | `SELECT` | — |
+| `v_public_sucursal`, `v_public_marca`, `v_public_metodo_pago` (PUB-013), `v_public_disponibilidad`, `fn_public_productos` (PUB-014) | `SELECT` / `EXECUTE` | `SELECT` / `EXECUTE` | — |
 
 - **Sin acceso para nadie más.** `PUBLIC` no tiene acceso al esquema. En Supabase también se le quita todo a `anon` y `authenticated`, porque el sitio no expone la BD por la API de Supabase.
 - **Quién da los demás permisos.** `rol_public` recibirá las vistas públicas (DB-034) y las funciones de pedido; `rol_cron`, `fn_expirar_pedidos` (DB-044).
+- **`v_public_disponibilidad` (PUB-014/PUB-015).** Disponible (`stock - reservado`) de cada producto público por sucursal activa, solo del almacén principal, igual que el total de `v_public_producto`.
+- **`fn_public_productos(q, categoria, marca, sucursal, orden, limite, desplazamiento)`.** Búsqueda del catálogo: normaliza el término con `normalizar_nombre` (sin acentos ni mayúsculas) y escapa `%` y `_`. Ordena por `relevancia` (empieza con el término, lo contiene en el nombre, en otro campo), `precio_asc`, `precio_desc` o `nombre`. Cada fila trae `total` con el número de coincidencias. Con 1 000 productos responde en menos de 300 ms (prueba).
 - **`v_public_tema`.** Da una fila con la paleta, los colores efectivos (los personalizados, si existen, o los de la paleta), el logo, su alt y `updated_at`. No expone nada más.
 
 **Usuarios con los que se conectan las aplicaciones.** Se crean a mano, una vez por ambiente, con una contraseña que va solo en user-secrets o en el gestor de secretos. Las migraciones las sigue aplicando el dueño del esquema.
@@ -315,7 +318,7 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
-## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-047, API-048, API-067, API-068, API-070)
+## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-041, API-042, API-045, API-047, API-048, API-067, API-068, API-070)
 
 Todos van bajo `/api/admin`.
 
@@ -345,6 +348,11 @@ Todos van bajo `/api/admin`.
 | `/imagenes/validar` | POST multipart (`archivo`, `uso` = hero, seccion, producto o logo) | Revisa la firma real (JPG, PNG o WebP), que pese ≤ 5 MB y el ancho mínimo (1600 para hero, 800 para sección y producto, 200 para logo). Responde 400 con `formato_invalido`, `archivo_muy_grande` o `imagen_muy_pequena`. Las dimensiones se leen de la cabecera, sin decodificar la imagen |
 | `/sucursales/{id}/almacenes` | GET, POST | Almacenes adicionales (A02, A03…); el código va en mayúsculas, es único por sucursal y A01 está reservado |
 | `/almacenes/{id}` | PUT (renombrar), POST `/desactivar`, POST `/activar` | El A01 no se desactiva con la sucursal activa (409 `almacen_principal`). Con existencias o apartados → 409 `almacen_con_existencias` |
+| `/inventory` | GET `?producto=&almacen=` | Existencias con stock, reservado, disponible, mínimo y si está bajo el mínimo. El filtro de sucursal (SEC-009) muestra solo los almacenes de la sucursal del usuario |
+| `/inventory/entries` | POST `{ productoId, almacenId, cantidad, referencia }` | Entrada de mercancía con `fn_aplicar_movimiento` (registra el movimiento). Cantidad ≤ 0 o con más decimales de los que permite la unidad → 400. Almacén de otra sucursal o inactivo → 403 |
+| `/inventory/{producto}/{almacen}/minimum` | PUT `{ minimo }` | Existencia mínima por almacén (crea la existencia en 0 si no existía). Negativo → 400 |
+| `/inventory/alerts` | GET | Productos de la sucursal con mínimo > 0 y disponible ≤ mínimo |
+| `/catalogos/sat/regimen-fiscal`, `/catalogos/sat/uso-cfdi` | GET `?tipoPersona=` (y `&regimen=` para el uso) | Listas dependientes para la pantalla de empresa |
 
 **Cómo está organizado.**
 

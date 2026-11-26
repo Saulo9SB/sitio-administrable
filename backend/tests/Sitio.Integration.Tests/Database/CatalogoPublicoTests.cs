@@ -127,4 +127,56 @@ public class CatalogoPublicoTests(PostgreSqlFixture db) : SchemaTestBase(db)
         Assert.Equal(0L, await sql.ScalarAsync<long>(
             "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'v_public_producto' " +
             "AND column_name IN ('clave_prod_serv', 'objeto_impuesto', 'tasa_iva', 'estado', 'updated_by')")));
+
+    [Fact]
+    public Task Availability_view_is_per_branch_main_warehouse() => InRollbackAsync(async sql =>
+    {
+        await sql.ExecAsync(Catalogo + "GRANT rol_public TO CURRENT_USER; SET LOCAL ROLE rol_public;");
+        Assert.Equal(7m, await sql.ScalarAsync<decimal>($"SELECT disponible FROM v_public_disponibilidad WHERE sucursal_id = {Centro}"));
+        Assert.Equal(5m, await sql.ScalarAsync<decimal>($"SELECT disponible FROM v_public_disponibilidad WHERE sucursal_id = {Norte}"));
+        Assert.Equal(2L, await sql.ScalarAsync<long>("SELECT count(*) FROM v_public_disponibilidad"));
+    });
+
+    private const string Buscar = "SELECT string_agg(slug, ',') FROM fn_public_productos";
+
+    [Fact]
+    public Task Search_ignores_accents_and_case() => InRollbackAsync(async sql =>
+    {
+        await sql.ExecAsync(Catalogo + "GRANT rol_public TO CURRENT_USER; SET LOCAL ROLE rol_public;");
+        Assert.Equal("martillo", await sql.ScalarAsync<string>($"{Buscar}('UÑA', NULL, NULL, NULL, 'relevancia', 24, 0)"));
+        Assert.Equal("martillo", await sql.ScalarAsync<string>($"{Buscar}('truper', 'herramienta-manual', 'truper', NULL, 'nombre', 24, 0)"));
+        Assert.Equal(0L, await sql.ScalarAsync<long>("SELECT count(*) FROM fn_public_productos('%', NULL, NULL, NULL, 'nombre', 24, 0)"));
+        Assert.Equal(0L, await sql.ScalarAsync<long>("SELECT count(*) FROM fn_public_productos(NULL, 'temporada', NULL, NULL, 'nombre', 24, 0)"));
+    });
+
+    [Fact]
+    public Task Search_orders_paginates_and_uses_branch_availability() => InRollbackAsync(async sql =>
+    {
+        await sql.ExecAsync(Catalogo +
+            SqlProductoCompleto("Mazo", "mazo") +
+            "INSERT INTO producto_categoria (producto_id, categoria_id, es_principal) VALUES (md5('producto:mazo')::uuid, md5('categoria:herramienta-manual')::uuid, true);" +
+            "UPDATE producto SET estado = 'publicado', vender_en_linea = true, precio = 1 WHERE slug = 'mazo';" +
+            "UPDATE producto SET precio = 500 WHERE slug = 'martillo';");
+        Assert.Equal("mazo,martillo", await sql.ScalarAsync<string>($"{Buscar}(NULL, NULL, NULL, NULL, 'precio_asc', 24, 0)"));
+        Assert.Equal("martillo,mazo", await sql.ScalarAsync<string>($"{Buscar}(NULL, NULL, NULL, NULL, 'precio_desc', 24, 0)"));
+        Assert.Equal("mazo", await sql.ScalarAsync<string>($"{Buscar}(NULL, NULL, NULL, NULL, 'precio_asc', 1, 0)"));
+        Assert.Equal(2L, await sql.ScalarAsync<long>("SELECT total FROM fn_public_productos(NULL, NULL, NULL, NULL, 'nombre', 1, 1)"));
+        Assert.Equal(5m, await sql.ScalarAsync<decimal>($"SELECT disponible FROM fn_public_productos('martillo', NULL, NULL, {Norte}, 'relevancia', 24, 0)"));
+        Assert.Equal(12m, await sql.ScalarAsync<decimal>("SELECT disponible FROM fn_public_productos('martillo', NULL, NULL, NULL, 'relevancia', 24, 0)"));
+    });
+
+    [Fact]
+    public Task Search_answers_under_300_ms_with_a_thousand_products() => InRollbackAsync(async sql =>
+    {
+        await sql.ExecAsync(Base + SqlCategoria("Herramienta manual", "herramienta-manual") +
+            "INSERT INTO producto (id, nombre, slug, estado, vender_en_linea, precio, unidad_medida_id, clave_prod_serv, objeto_impuesto, tasa_iva, created_at, updated_at, updated_by) " +
+            "SELECT md5('p' || g)::uuid, 'Producto ' || g, 'producto-' || g, 'borrador', false, g, (SELECT id FROM unidad_medida WHERE clave = 'PZA'), '27111600', '02', 0.16, now(), now(), 'prueba' " +
+            "FROM generate_series(1, 1000) g;" +
+            "INSERT INTO producto_categoria (producto_id, categoria_id, es_principal) SELECT md5('p' || g)::uuid, md5('categoria:herramienta-manual')::uuid, true FROM generate_series(1, 1000) g;" +
+            "UPDATE producto SET estado = 'publicado', vender_en_linea = true WHERE slug LIKE 'producto-%';" +
+            "ANALYZE producto;");
+        var reloj = System.Diagnostics.Stopwatch.StartNew();
+        await sql.ScalarAsync<long>("SELECT count(*) FROM fn_public_productos('producto 9', NULL, NULL, NULL, 'relevancia', 24, 0)");
+        Assert.True(reloj.ElapsedMilliseconds < 300, $"Tardó {reloj.ElapsedMilliseconds} ms");
+    });
 }
