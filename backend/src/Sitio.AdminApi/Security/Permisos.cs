@@ -39,6 +39,9 @@ public static class PermisosPorRuta
         ("/api/admin/categories", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/unidades-medida", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/audit", Permisos.AuditoriaVer, Permisos.AuditoriaVer),
+        ("/api/admin/users", Permisos.UsuariosVer, Permisos.UsuariosEditar),
+        ("/api/admin/roles", Permisos.UsuariosVer, Permisos.UsuariosEditar),
+        ("/api/admin/permisos", Permisos.UsuariosVer, Permisos.UsuariosEditar),
     ];
 
     /// <summary>¿La ruta solo pide sesión?</summary>

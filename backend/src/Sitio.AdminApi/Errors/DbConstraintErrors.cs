@@ -28,6 +28,7 @@ public static class DbConstraintErrors
         ["ux_categoria_nombre_activa"] = ("categoria_duplicada", "Ya existe una categoría activa con ese nombre."),
         ["ix_categoria_slug"] = ("categoria_slug_duplicado", "Ya existe una categoría con ese slug."),
         ["ix_almacen_sucursal_id_codigo"] = ("almacen_duplicado", "Ya existe un almacén con ese código en la sucursal."),
+        ["ux_rol_nombre"] = ("rol_duplicado", "Ya existe un rol con ese nombre."),
         ["ck_producto_publicado_categoria"] = ("producto_sin_categoria_activa", "Un producto publicado necesita una categoría principal activa."),
         ["ck_producto_publicable"] = ("producto_incompleto", "Un producto publicado no puede quedarse sin un dato obligatorio."),
     };

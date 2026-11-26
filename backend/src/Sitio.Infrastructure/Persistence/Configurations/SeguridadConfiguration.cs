@@ -20,6 +20,7 @@ internal sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
         builder.ToTable("usuario", t => t.HasCheckConstraint("ck_usuario_nombre", SqlChecks.Required("nombre", 1, Usuario.NombreMaxLength)));
         builder.Property(u => u.Nombre).HasMaxLength(Usuario.NombreMaxLength).IsRequired();
         builder.Property(u => u.Activo);
+        builder.Property(u => u.UltimoAcceso).HasColumnType("timestamptz");
         builder.Property(u => u.CreatedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(u => u.UpdatedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(u => u.UpdatedBy).HasMaxLength(Domain.Common.AuditableEntity.UpdatedByMaxLength).IsRequired();

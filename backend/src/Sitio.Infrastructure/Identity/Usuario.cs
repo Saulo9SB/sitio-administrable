@@ -31,6 +31,9 @@ public sealed class Usuario : IdentityUser<Guid>
     /// <summary>SEC-003: con contraseña temporal solo puede cambiarla (y cerrar sesión).</summary>
     public bool DebeCambiarContrasena { get; set; }
 
+    /// <summary>Último inicio de sesión correcto (API-003).</summary>
+    public DateTime? UltimoAcceso { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

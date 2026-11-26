@@ -2170,6 +2170,10 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("two_factor_enabled");
 
+                    b.Property<DateTime?>("UltimoAcceso")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ultimo_acceso");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");

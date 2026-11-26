@@ -103,6 +103,7 @@ app.UseHttpsRedirection();
 app.UseCors(AdminWebCorsPolicy);
 app.UseAuthentication();
 app.UseContrasenaTemporal(); // SEC-003: con contraseña temporal solo se puede cambiarla
+app.UseMfaObligatorio();     // SEC-006: el Administrador sin MFA solo puede enrolarse
 app.UseSitioCsrf();          // SEC-012: escrituras con X-XSRF-TOKEN
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -120,7 +121,8 @@ app.MapAdminApi()
     .MapEmpresas()
     .MapSeccionesYRedes()
     .MapCategoriasMetodosAuditoria()
-    .MapImagenes();
+    .MapImagenes()
+    .MapUsuariosRoles();
 
 await app.RunAsync().ConfigureAwait(false);
 return 0;

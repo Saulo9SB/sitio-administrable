@@ -39,11 +39,13 @@ public sealed class AdminApiFactory(IReadOnlyDictionary<string, string?> setting
     /// que inician sesión una vez por prueba desde la misma IP, no reciban 429; la prueba del
     /// límite usa su propio valor.
     /// </summary>
-    public static AdminApiFactory With(string? connectionString, int loginPorMinuto = 100_000) => new(new Dictionary<string, string?>
+    public static AdminApiFactory With(string? connectionString, int loginPorMinuto = 100_000, bool mfaObligatorio = false) => new(new Dictionary<string, string?>
     {
         ["ConnectionStrings:Sitio"] = connectionString,
         ["Cors:AllowedOrigins:0"] = AllowedOrigin,
         ["Auth:LoginPorMinuto"] = loginPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        // SEC-006 se prueba con su propia fábrica; las demás pruebas usan un Administrador sin MFA.
+        ["Auth:MfaObligatorioAdministrador"] = mfaObligatorio ? "true" : "false",
     });
 
     /// <summary>Cliente HTTPS con un host que no es localhost (HSTS excluye localhost).</summary>

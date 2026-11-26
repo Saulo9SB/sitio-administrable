@@ -20,6 +20,9 @@ public sealed class OpcionesSesion
 
     /// <summary>Intentos de login por minuto por IP antes de responder 429. SEC-002: 10.</summary>
     public int LoginPorMinuto { get; set; } = 10;
+
+    /// <summary>SEC-006: el Administrador sin MFA solo puede enrolarse. Apagarlo solo en desarrollo/pruebas.</summary>
+    public bool MfaObligatorioAdministrador { get; set; } = true;
 }
 
 /// <summary>Claims propios que agrega el login.</summary>
@@ -66,6 +69,10 @@ public static class Autenticacion
             .AddClaimsPrincipalFactory<FabricaClaimsUsuario>()
             .AddEntityFrameworkStores<SitioDbContext>();
 
+        // SEC-008/SEC-010: la sesión se revalida contra la BD en cada petición (sin caché).
+        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+        services.AddScoped<ISecurityStampValidator, ValidadorSesion>();
+
         services.ConfigureApplicationCookie(o =>
         {
             o.Cookie.Name = "sitio.sesion";
@@ -74,11 +81,10 @@ public static class Autenticacion
             o.Cookie.SameSite = SameSiteMode.Strict;
             o.ExpireTimeSpan = TimeSpan.FromMinutes(opciones.SesionMinutos);
             o.SlidingExpiration = true;
-            o.Events = new CookieAuthenticationEvents
-            {
-                OnRedirectToLogin = c => Responder(c.Response, StatusCodes.Status401Unauthorized),
-                OnRedirectToAccessDenied = c => Responder(c.Response, StatusCodes.Status403Forbidden),
-            };
+            // Solo estos dos: reemplazar Events completo borraría OnValidatePrincipal, que Identity conecta
+            // al validador del security stamp (SEC-008).
+            o.Events.OnRedirectToLogin = c => Responder(c.Response, StatusCodes.Status401Unauthorized);
+            o.Events.OnRedirectToAccessDenied = c => Responder(c.Response, StatusCodes.Status403Forbidden);
         });
 
         // SEC-007: políticas "permiso:x" creadas al vuelo; la tabla de PermisosPorRuta decide cuál pide cada ruta.
@@ -108,7 +114,7 @@ public static class Autenticacion
 /// Claims de la sesión: rol, si es Administrador, su sucursal y sus permisos (el Administrador
 /// tiene todos). SEC-008 los revalidará contra la BD en cada petición.
 /// </summary>
-public sealed class FabricaClaimsUsuario(UserManager<Usuario> users, IOptions<IdentityOptions> options, SitioDbContext db)
+public sealed class FabricaClaimsUsuario(UserManager<Usuario> users, IOptions<IdentityOptions> options, SitioDbContext db, IOptions<OpcionesSesion> sesion)
     : UserClaimsPrincipalFactory<Usuario>(users, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(Usuario user)
@@ -128,6 +134,11 @@ public sealed class FabricaClaimsUsuario(UserManager<Usuario> users, IOptions<Id
         }
 
         identity.AddClaims(permisos.Select(p => new Claim(ClaimsSitio.Permiso, p)));
+        if (rol.EsSistema && !user.TwoFactorEnabled && sesion.Value.MfaObligatorioAdministrador)
+        {
+            identity.AddClaim(new Claim(MfaObligatorio.Claim, "true"));
+        }
+
         if (user.DebeCambiarContrasena)
         {
             identity.AddClaim(new Claim(ContrasenaTemporal.Claim, "true"));

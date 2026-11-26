@@ -59,6 +59,8 @@ public static class AuthEndpoints
                     extensions: new Dictionary<string, object?> { ["code"] = "mfa_requerido" });
             }
 
+            usuario.UltimoAcceso = DateTime.UtcNow;
+            await users.UpdateAsync(usuario);
             await IniciarSesionAsync(usuario, http, signIn, antiforgery);
             return TypedResults.Ok(await SesionAsync(usuario, signIn));
         })
@@ -114,14 +116,17 @@ public static class AuthEndpoints
         });
 
         // SEC-005: enrolamiento TOTP. Devuelve la clave y la URI otpauth para el código QR.
-        auth.MapPost("/mfa/enrolar", async Task<IResult> (ClaimsPrincipal principal, UserManager<Usuario> users) =>
+        auth.MapPost("/mfa/enrolar", async Task<IResult> (ClaimsPrincipal principal, HttpContext http, UserManager<Usuario> users,
+            SignInManager<Usuario> signIn, IAntiforgery antiforgery) =>
         {
             if (await users.GetUserAsync(principal) is not { } usuario)
             {
                 return TypedResults.Unauthorized();
             }
 
+            // Cambiar la clave cambia el security stamp (SEC-008): se renueva la sesión para no perderla.
             await users.ResetAuthenticatorKeyAsync(usuario);
+            await IniciarSesionAsync(usuario, http, signIn, antiforgery);
             var clave = await users.GetAuthenticatorKeyAsync(usuario) ?? "";
             var cuenta = Uri.EscapeDataString(usuario.Email ?? usuario.UserName ?? "");
             var emisor = Uri.EscapeDataString(Emisor);
@@ -130,7 +135,8 @@ public static class AuthEndpoints
                 string.Create(CultureInfo.InvariantCulture, $"otpauth://totp/{emisor}:{cuenta}?secret={clave}&issuer={emisor}&digits=6")));
         });
 
-        auth.MapPost("/mfa/verificar", async Task<IResult> (VerificarMfa cmd, ClaimsPrincipal principal, UserManager<Usuario> users) =>
+        auth.MapPost("/mfa/verificar", async Task<IResult> (VerificarMfa cmd, ClaimsPrincipal principal, HttpContext http,
+            UserManager<Usuario> users, SignInManager<Usuario> signIn, IAntiforgery antiforgery) =>
         {
             if (await users.GetUserAsync(principal) is not { } usuario)
             {
@@ -147,6 +153,7 @@ public static class AuthEndpoints
 
             await users.SetTwoFactorEnabledAsync(usuario, true);
             var recuperacion = await users.GenerateNewTwoFactorRecoveryCodesAsync(usuario, 10) ?? [];
+            await IniciarSesionAsync(usuario, http, signIn, antiforgery);
             return TypedResults.Ok(new { habilitado = true, codigosRecuperacion = recuperacion });
         });
 

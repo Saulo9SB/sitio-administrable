@@ -69,6 +69,8 @@ public sealed class Rol : AuditableEntity
     public bool EsSistema { get; private set; }
 
     public bool Activo { get; private set; } = true;
+
+    public void Renombrar(string nombre) => Nombre = nombre;
 }
 
 /// <summary>Permiso marcado en un rol.</summary>

@@ -334,6 +334,9 @@ Todos van bajo `/api/admin`.
 | `/footer/social-links` | GET, POST, PUT `/{id}`, DELETE `/{id}`, PUT `/order` | Hasta 10; red repetida → 409 `red_duplicada`. Si la URL es de otra red, se guarda con el aviso `dominio_no_coincide` (RN-21). Al borrar se recompacta el orden |
 | `/categories` | GET, GET `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/estado`, PUT `/orden` | Slug generado del nombre. Con productos publicados no se desactiva (409 `categoria_con_productos`); al desactivarla sale del menú |
 | `/payment-methods/{clave}` | PUT | Activar o desactivar y ajustar el vencimiento. Siempre queda al menos uno activo (409 `ultimo_metodo_activo`); SPEI exige sus datos (409 `spei_sin_datos`) |
+| `/users` | GET `?q=&pagina=&tamano=`, POST | Lista con rol, sucursal, estado, MFA y último acceso. Crear (API-004): correo único (409 `email_duplicado`). Si no es Administrador, exige una sucursal activa (400 `sucursalId`). Devuelve la **contraseña temporal una sola vez** y el usuario debe cambiarla al entrar |
+| `/roles` | GET, POST, PUT `/{id}`, PUT `/{id}/permissions`, DELETE `/{id}` | El Administrador no se edita ni se elimina (409 `rol_protegido`). Los permisos deben existir (400). Cambiar permisos cierra las sesiones de los usuarios del rol. Un rol con usuarios no se elimina (409 `rol_con_usuarios`) |
+| `/permisos` | GET | Lista fija de permisos con su descripción |
 | `/audit` | GET `?entidad=&id=&desde=&pagina=&tamano=` | Bitácora paginada, más reciente primero. Tamaño máximo 200 |
 | `/empresas/{id}/desactivar`, `/empresas/{id}/activar` | POST | Con sucursales activas → 409 `empresa_con_sucursales_activas`, que lista las sucursales en `sucursales` |
 | `/sections/{id}/visibility` | POST `{ visible }` | Mostrar una sección sin imágenes → 409 `seccion_sin_imagenes` |
@@ -416,6 +419,15 @@ SITIO_ADMIN_PASSWORD='Temporal-2026' dotnet run --project src/Sitio.AdminApi -- 
 
 - Toda escritura bajo `/api/admin` (salvo el login) debe traer ese valor en el encabezado `X-XSRF-TOKEN`; sin él → **400** `csrf_invalido`.
 - El admin-web ya lo hace (`src/api/http.ts`).
+
+**Revalidación por petición (SEC-008, SEC-010).** En cada petición, `ValidadorSesion` revisa la sesión contra la BD (`SecurityStampValidator` con `ValidationInterval = 0`).
+
+- **Qué invalida la sesión.** Si el usuario se desactivó o su *security stamp* cambió, la sesión se cierra (**401**). El stamp cambia al cambiar contraseña, MFA o los permisos de su rol.
+- **Claims siempre frescos.** Si la sesión sigue válida, los claims (rol, sucursal, permisos) se regeneran desde la BD. Así, un cambio de rol o de sucursal aplica en la siguiente petición y un claim manipulado no concede nada.
+- **Al cambiar los permisos de un rol,** se renueva el stamp de todos sus usuarios.
+- ⚠️ `ConfigureApplicationCookie` asigna solo `OnRedirectToLogin` y `OnRedirectToAccessDenied`. Reemplazar `Events` completo desconectaba este validador.
+
+**MFA obligatorio para el Administrador (SEC-006).** Mientras no active MFA, su sesión solo sirve para enrolarse, cambiar la contraseña, consultar su sesión y salir. Lo demás responde **403** `mfa_obligatorio`. En pruebas y desarrollo se apaga con `Auth:MfaObligatorioAdministrador=false`.
 
 **MFA con TOTP (SEC-005).**
 
