@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
@@ -8,6 +9,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import { ApiError } from '@/api/http'
 import { primeVueOptions } from '@/plugins/primevue'
 import { routes } from '@/router'
+import { useIdentidadStore } from '@/stores/identidad'
 import { useSessionStore, type Sesion } from '@/stores/session'
 import MfaView from '../MfaView.vue'
 
@@ -120,5 +122,20 @@ describe('encabezado con usuario y sucursal (ADM-005)', () => {
     }
     const w = montar(AppLayout)
     expect(w.get('[data-testid="usuario-encabezado"]').text()).toContain('Todas las sucursales')
+  })
+
+  it('sin logo muestra el nombre comercial en texto; con logo, la imagen (ADM-041)', async () => {
+    setActivePinia(createPinia())
+    const identidad = useIdentidadStore()
+    const w = montar(AppLayout)
+    expect(w.find('[data-testid="logo-encabezado"]').exists()).toBe(false)
+    expect(w.get('[data-testid="marca-negocio"]').text()).toBe(identidad.nombre)
+
+    identidad.desdeTema({ logoClave: 'tema/logo/0193.webp', logoAlt: 'Logo de la tienda' })
+    await nextTick()
+
+    const logo = w.get('[data-testid="logo-encabezado"]')
+    expect(logo.attributes('src')).toContain('tema/logo/0193.webp')
+    expect(logo.attributes('alt')).toBe('Logo de la tienda')
   })
 })

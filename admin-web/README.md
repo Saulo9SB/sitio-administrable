@@ -65,7 +65,7 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **Qué envía.** Las cookies (`credentials: 'include'`), JSON, y en las escrituras el encabezado `X-XSRF-TOKEN`, leído de la cookie `XSRF-TOKEN`.
 - **Errores.** Lanza `ApiError` con `tipo` (`validacion`, `no-autorizado`, `prohibido`, `no-encontrado`, `conflicto`, `servidor` o `red`), `code` (409), `campos` (400) y `reintentar()` (errores de red y 5xx).
 - **401 y 403.** Un 401 va al login; un 403 llama a `alProhibido`. Ambos se conectan con `configurarHttp`.
-- **Sin red.** Muestra *"Sin conexión con el servidor"* con el botón Reintentar.
+- **Sin red.** Muestra _"Sin conexión con el servidor"_ con el botón Reintentar.
 - **Formularios.** `useErroresFormulario()` reparte los errores por campo (`de('nombre')`). `ResumenErrores.vue` los lista arriba del formulario, con enlaces a `#campo-<nombre>`.
 - **Desarrollo.** `npm run dev` envía `/api` a la AdminApi local (`http://localhost:5265`, o `VITE_API_TARGET`) por el proxy de Vite.
 
@@ -77,8 +77,21 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **Si la API falla,** queda la paleta base de `tema-base.css` y la app sigue funcionando.
 - **Pantalla Identidad** (`/configuracion/identidad`): paletas predefinidas o personalizada (selector de color + hex).
   - La vista previa sale del mismo generador que el sitio público, en claro y oscuro.
-  - Avisa *"Ajustamos tu color para que el texto se lea"* cuando el generador tuvo que corregir el contraste.
+  - Avisa _"Ajustamos tu color para que el texto se lea"_ cuando el generador tuvo que corregir el contraste.
   - Guardar aplica el tema al admin al momento; salir con cambios sin guardar pide confirmación.
+- **Logo** (ADM-041): en la misma pantalla, con texto alternativo (3 a 150) y `SubirImagen` (`uso="logo"`, `PUT /tema/logo`).
+  - PNG, WebP o SVG de hasta 1 MB, validado en el navegador antes de subir; muestra el progreso.
+  - Se sube aparte de los colores: si la API rechaza el archivo (p. ej. `svg_inseguro`), el mensaje sale junto al campo del logo y los colores sin guardar se conservan.
+  - El logo aparece en la vista previa y en la barra superior del admin (store `identidad`); sin logo se muestra el nombre comercial (`VITE_NOMBRE_COMERCIAL`, por defecto "Administración del sitio").
+  - Las imágenes se piden a `VITE_IMAGENES_ORIGEN` (el origen público de R2, igual que `NUXT_PUBLIC_IMAGES_ORIGIN` del sitio).
+
+## Página de inicio (ADM-014)
+
+`/contenido/inicio` (permiso `contenido.ver`):
+
+- **Textos.** Título (3 a 120) y objetivo (10 a 1000), cada uno con contador `n/máximo`; se guardan con `PUT /home`. Los errores (del navegador o del 400 de la API) salen junto a cada campo y en el resumen.
+- **Imagen principal.** Texto alternativo (5 a 150, con contador) y `SubirImagen` (`uso="hero"`, `PUT /home/hero`, al menos 1600 px). Sin alt no se sube; el error de la imagen sale junto a la imagen y el del alt junto al alt. Subirla no borra los textos sin guardar.
+- **Vista previa.** Imita el hero del sitio público: la imagen de fondo (variante de 1600 px) con el título y el objetivo encima; sin imagen, fondo del color de marca. Se actualiza mientras se escribe.
 
 ## Catálogo de marcas (ADM-042)
 
@@ -91,16 +104,18 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 
 ## Subida de imágenes (ADM-013)
 
-`SubirImagen.vue` (`uso`: hero, seccion, producto o logo; `ruta`: endpoint de la API).
+`SubirImagen.vue` (`uso`: hero, seccion, producto o logo; `ruta`: endpoint de la API; `metodo`: POST o PUT).
 
 - **Cómo se elige.** Arrastrar y soltar o el botón "Elegir imagen".
 - **Validación antes de subir** (`imagenes.ts`), con las mismas reglas que API-016:
-  - formato por los primeros bytes (JPG, PNG o WebP);
-  - ≤ 5 MB;
-  - ancho mínimo según el uso.
+  - formato por los primeros bytes (JPG, PNG o WebP; el logo: PNG, WebP o SVG);
+  - ≤ 5 MB (el logo, ≤ 1 MB);
+  - ancho mínimo según el uso (un SVG no tiene ancho mínimo).
 
-  Un archivo inválido nunca llega a la API.
+  Un archivo inválido nunca llega a la API. `antesDeSubir` permite frenar la subida (p. ej. falta el alt).
+
 - **Progreso.** Sube con `XMLHttpRequest`, porque `fetch` no informa el progreso de subida, y emite `subida` o `error`.
+- **Errores de la API.** El del archivo (`detail` o `errors.archivo`) se muestra en el componente; los de otros campos (`errors.alt`) se emiten en `error` para mostrarlos junto a su campo.
 
 ## Sesión y login (ADM-003)
 
@@ -138,11 +153,11 @@ npm run test:e2e
 
 En `src/components/comunes/`. Hay un catálogo vivo en **`/componentes`**, que **solo existe en desarrollo** y es lo que usan las pruebas e2e.
 
-| Componente | Uso |
-|---|---|
-| `EstadoBadge` | `<EstadoBadge tipo="pago" estado="pagado" />`. Texto, icono y tono salen del diccionario único `estados.ts`, el del sistema de diseño. Pago y entrega van siempre en badges separados. |
+| Componente        | Uso                                                                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EstadoBadge`     | `<EstadoBadge tipo="pago" estado="pagado" />`. Texto, icono y tono salen del diccionario único `estados.ts`, el del sistema de diseño. Pago y entrega van siempre en badges separados.                                                    |
 | `ConfirmarAccion` | Confirmación de acciones irreversibles. El mensaje dice la consecuencia; el botón para salir es "Volver". Con `motivo="…"` el motivo es obligatorio (mínimo 5 caracteres) y el error aparece junto al campo. Escape cierra sin confirmar. |
-| `EstadoVacio` | Qué pasa y qué hacer, con acciones en el slot `acciones`. |
+| `EstadoVacio`     | Qué pasa y qué hacer, con acciones en el slot `acciones`.                                                                                                                                                                                 |
 
 Colores: `src/assets/tokens-estado.css` trae los colores de señal del sistema de diseño (fijos, también en `.app-dark`). `src/assets/tema-base.css` es la paleta Base generada por `@sitio/tema`; ADM-040 aplicará la del negocio. Los botones de peligro usan el `danger` del sistema (`#b3261e`, 6.5:1), porque el rojo de Aura (`#ef4444`) no pasa AA. Todos los botones miden al menos 44 px de alto.
 
@@ -166,7 +181,7 @@ Las pruebas de navegador (`E2E=1`) corren sin Vue DevTools: el botón que inyect
   mount(Componente, { global: { plugins: [[PrimeVue, primeVueOptions]] } })
   ```
 
-- `npm test` usa `scripts/vitest.mjs`. En Windows, si la terminal abre la carpeta como `c:\...` (minúscula, como hace VS Code), Vitest carga sus módulos dos veces y todas las pruebas fallan con *"failed to find the current suite"*. El script arranca Vitest con la letra de unidad en mayúscula. Si ejecutas `npx vitest` directamente y ves ese error, usa `npm test`.
+- `npm test` usa `scripts/vitest.mjs`. En Windows, si la terminal abre la carpeta como `c:\...` (minúscula, como hace VS Code), Vitest carga sus módulos dos veces y todas las pruebas fallan con _"failed to find the current suite"_. El script arranca Vitest con la letra de unidad en mayúscula. Si ejecutas `npx vitest` directamente y ves ese error, usa `npm test`.
 
 ## Integración continua
 
@@ -174,7 +189,7 @@ Workflow: [`.github/workflows/admin-web.yml`](../.github/workflows/admin-web.yml
 
 Pasos (Node 24, `npm ci`): `lint` → `format:check` → `typecheck` → `test` → `build-only` → Playwright (`test:e2e`, Chromium). Si uno falla, el check **`admin-web`** queda en rojo.
 
-**Bloqueo del merge:** en GitHub, *Settings → Branches → main* → "Require status checks to pass" con el check `admin-web`. Requiere el repositorio en GitHub (INF-001).
+**Bloqueo del merge:** en GitHub, _Settings → Branches → main_ → "Require status checks to pass" con el check `admin-web`. Requiere el repositorio en GitHub (INF-001).
 
 ## Notas
 

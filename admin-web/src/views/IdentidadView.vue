@@ -13,25 +13,49 @@ import { useErroresFormulario } from '@/api/formulario'
 import ConfirmarAccion from '@/components/comunes/ConfirmarAccion.vue'
 import ModificadoPor from '@/components/comunes/ModificadoPor.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
+import SubirImagen from '@/components/comunes/SubirImagen.vue'
+import { urlArchivo } from '@/components/comunes/imagenes'
 import VistaPreviaTema from '@/components/tema/VistaPreviaTema.vue'
+import { useIdentidadStore } from '@/stores/identidad'
 import { aplicarTema, type PaletaApi, type TemaApi } from '@/tema/temaAdmin'
 
 /**
  * ADM-039: identidad visual. El negocio elige una paleta predefinida o captura dos colores;
  * la vista previa usa el mismo generador que el sitio público (@sitio/tema), así que lo que
  * se ve aquí es lo que verá el cliente. Guardar aplica el tema al admin al momento (ADM-040).
+ * ADM-041: logo del negocio (PUT /tema/logo: PNG, WebP o SVG, ≤ 1 MB, alt de 3 a 150). Se sube
+ * aparte de los colores: subirlo (o que la API lo rechace) no toca los colores sin guardar.
  */
 const PERSONALIZADA = 'personalizada'
+const ALT_LOGO_MIN = 3
+const ALT_LOGO_MAX = 150
 
+/** Respuesta de `PUT /tema/logo` (API-069). */
+interface LogoApi {
+  clave: string
+  alt: string
+  formato: 'webp' | 'svg'
+}
+
+const identidad = useIdentidadStore()
 const errores = useErroresFormulario()
+const erroresLogo = useErroresFormulario()
 const paletas = ref<PaletaApi[]>([])
 const guardado = ref<TemaApi>()
 const eleccion = ref<string>('')
 const marca = ref('')
 const acento = ref('')
+const altLogo = ref('')
 const cargando = ref(true)
 const guardando = ref(false)
 const exito = ref('')
+const exitoLogo = ref('')
+
+const logoPrevia = computed(() =>
+  guardado.value?.logoClave
+    ? { url: urlArchivo(guardado.value.logoClave), alt: guardado.value.logoAlt ?? '' }
+    : null,
+)
 
 const paletaElegida = computed(() => paletas.value.find((p) => p.id === eleccion.value))
 
@@ -91,6 +115,8 @@ onMounted(async () => {
     ])
     paletas.value = lista
     restablecer(actual)
+    altLogo.value = actual.logoAlt ?? ''
+    identidad.desdeTema(actual)
   } catch (e) {
     errores.capturar(e)
   } finally {
@@ -135,6 +161,37 @@ async function guardar() {
 
 function descartar() {
   if (guardado.value) restablecer(guardado.value)
+}
+
+/** Antes de subir el logo: el alt es obligatorio (3 a 150 caracteres, como la API). */
+function validarAltLogo(): boolean {
+  erroresLogo.limpiar()
+  exitoLogo.value = ''
+  const alt = altLogo.value.trim()
+  if (!alt) erroresLogo.fijar('alt', 'El texto alternativo es obligatorio.')
+  else if (alt.length < ALT_LOGO_MIN || alt.length > ALT_LOGO_MAX)
+    erroresLogo.fijar(
+      'alt',
+      `El texto alternativo debe tener de ${ALT_LOGO_MIN} a ${ALT_LOGO_MAX} caracteres.`,
+    )
+  return !erroresLogo.hayErrores.value
+}
+
+function logoSubido(respuesta: unknown) {
+  const logo = respuesta as LogoApi
+  // Solo se actualiza el logo guardado: los colores que el usuario aún no guarda se quedan igual.
+  if (guardado.value)
+    guardado.value = { ...guardado.value, logoClave: logo.clave, logoAlt: logo.alt }
+  altLogo.value = logo.alt
+  identidad.fijarLogo({ clave: logo.clave, alt: logo.alt })
+  exitoLogo.value = 'Guardamos el logo.'
+}
+
+function logoRechazado(_mensaje: string, campos?: Record<string, string[]>) {
+  exitoLogo.value = ''
+  // El error del archivo lo muestra SubirImagen junto a su campo; el del alt va junto al alt.
+  const alt = campos?.alt?.[0]
+  if (alt) erroresLogo.fijar('alt', alt)
 }
 
 // El ColorPicker de PrimeVue trabaja sin "#".
@@ -185,7 +242,45 @@ const etiquetas = {
 
     <p v-if="cargando">Cargando…</p>
 
-    <form v-else class="identidad__cuerpo" @submit.prevent="guardar">
+    <section v-else class="identidad__logo" aria-labelledby="titulo-logo">
+      <h2 id="titulo-logo">Logo</h2>
+      <p class="texto-secundario">
+        Se muestra en el encabezado de la tienda y de este panel. Sin logo, se muestra el nombre
+        comercial.
+      </p>
+      <div class="campo">
+        <label for="campo-logo.alt">Texto alternativo del logo</label>
+        <InputText
+          id="campo-logo.alt"
+          v-model="altLogo"
+          :invalid="!!erroresLogo.de('alt')"
+          :maxlength="ALT_LOGO_MAX"
+          aria-describedby="contador-logo-alt"
+          data-testid="alt-logo"
+        />
+        <small id="contador-logo-alt" class="texto-secundario" data-testid="contador-alt-logo"
+          >{{ altLogo.length }}/{{ ALT_LOGO_MAX }}</small
+        >
+        <small v-if="erroresLogo.de('alt')" class="campo__error" data-testid="error-alt-logo">{{
+          erroresLogo.de('alt')
+        }}</small>
+      </div>
+      <SubirImagen
+        uso="logo"
+        ruta="/tema/logo"
+        metodo="PUT"
+        etiqueta="Archivo del logo"
+        :campos="{ alt: altLogo.trim() }"
+        :antes-de-subir="validarAltLogo"
+        @subida="logoSubido"
+        @error="logoRechazado"
+      />
+      <Message v-if="exitoLogo" severity="success" data-testid="exito-logo">{{
+        exitoLogo
+      }}</Message>
+    </section>
+
+    <form v-if="!cargando" class="identidad__cuerpo" @submit.prevent="guardar">
       <fieldset class="identidad__paletas">
         <legend>Paleta</legend>
         <label v-for="p in paletas" :key="p.id" class="paleta" :data-testid="`paleta-${p.clave}`">
@@ -250,8 +345,18 @@ const etiquetas = {
       </Message>
 
       <div v-if="tema" class="identidad__previas">
-        <VistaPreviaTema :tokens="tema.claro" modo="claro" />
-        <VistaPreviaTema :tokens="tema.oscuro" modo="oscuro" />
+        <VistaPreviaTema
+          :tokens="tema.claro"
+          modo="claro"
+          :logo="logoPrevia"
+          :nombre="identidad.nombre"
+        />
+        <VistaPreviaTema
+          :tokens="tema.oscuro"
+          modo="oscuro"
+          :logo="logoPrevia"
+          :nombre="identidad.nombre"
+        />
       </div>
 
       <div class="identidad__botones">
@@ -289,6 +394,18 @@ const etiquetas = {
   display: grid;
   gap: 1.25rem;
   max-width: 60rem;
+}
+
+.identidad__logo {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 60rem;
+  margin-bottom: 1.5rem;
+}
+
+.identidad__logo h2 {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
 .identidad__paletas {

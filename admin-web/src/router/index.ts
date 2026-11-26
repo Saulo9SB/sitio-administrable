@@ -26,7 +26,8 @@ declare module 'vue-router' {
 
 /** Pantallas ya construidas, por nombre de ruta del menú. */
 const VISTAS: Record<string, () => Promise<unknown>> = {
-  identidad: () => import('../views/IdentidadView.vue'), // ADM-039
+  identidad: () => import('../views/IdentidadView.vue'), // ADM-039, ADM-041
+  'contenido-inicio': () => import('../views/HomeContenidoView.vue'), // ADM-014
   marcas: () => import('../views/MarcasView.vue'), // ADM-042
   'unidades-medida': () => import('../views/UnidadesMedidaView.vue'), // ADM-019
   clientes: () => import('../views/ClientesView.vue'), // ADM-036
