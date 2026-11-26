@@ -1,10 +1,18 @@
 <script setup lang="ts">
-const { data: health } = await useFetch('/api/health')
+/**
+ * Home (PUB-004): hero con título y objetivo desde la BD. Si la API falla se muestra un error
+ * amable con reintento, dentro del layout (encabezado y navegación siguen funcionando, PUB-012).
+ */
+const { data: pagina, error, refresh } = await usePagina()
+const { imagesOrigin } = useRuntimeConfig().public
+
+useHead(() => ({
+  title: pagina.value?.home.title,
+  meta: pagina.value ? [{ name: 'description', content: pagina.value.home.objective }] : [],
+}))
 </script>
 
 <template>
-  <section class="contenedor pagina">
-    <h1>Sitio en construcción</h1>
-    <p data-testid="health">Servidor: {{ health?.status ?? 'sin respuesta' }}</p>
-  </section>
+  <ErrorServicio v-if="error || !pagina" @reintentar="refresh()" />
+  <InicioHero v-else :home="pagina.home" :origen="imagesOrigin" />
 </template>

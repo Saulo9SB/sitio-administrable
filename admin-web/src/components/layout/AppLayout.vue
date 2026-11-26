@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
+
+import { useSessionStore } from '@/stores/session'
 
 import SideNav from './SideNav.vue'
 
 /** Menú lateral fijo en escritorio; en pantallas < 992 px se abre como panel con el botón ☰. */
 const menuMovilAbierto = ref(false)
+const session = useSessionStore()
+const router = useRouter()
+
+async function salir() {
+  await session.salir()
+  await router.push({ name: 'login' })
+}
 </script>
 
 <template>
@@ -24,6 +34,16 @@ const menuMovilAbierto = ref(false)
         @click="menuMovilAbierto = true"
       />
       <strong class="layout__marca">Administración del sitio</strong>
+      <span v-if="session.usuario" class="layout__usuario">{{ session.usuario.nombre }}</span>
+      <Button
+        v-if="session.usuario"
+        label="Salir"
+        icon="pi pi-sign-out"
+        text
+        size="small"
+        data-testid="salir"
+        @click="salir"
+      />
     </header>
 
     <aside class="layout__lateral" aria-label="Navegación">
@@ -62,6 +82,11 @@ const menuMovilAbierto = ref(false)
   position: sticky;
   top: 0;
   z-index: 10;
+}
+
+.layout__usuario {
+  margin-left: auto;
+  font-size: 0.875rem;
 }
 
 .layout__marca {

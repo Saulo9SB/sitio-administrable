@@ -134,7 +134,8 @@ export async function api<T>(ruta: string, opciones: OpcionesPeticion = {}): Pro
     reintentar: tipo === 'servidor' ? reintentar : undefined,
   })
 
-  if (tipo === 'no-autorizado') manejadores.alNoAutorizado()
+  // El login fallido también es 401, pero ahí no hay que redirigir a ningún lado.
+  if (tipo === 'no-autorizado' && !ruta.startsWith('/auth/')) manejadores.alNoAutorizado()
   if (tipo === 'prohibido') manejadores.alProhibido('No tienes permiso para hacer esta acción.')
   throw error
 }

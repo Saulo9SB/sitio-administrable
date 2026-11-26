@@ -150,6 +150,20 @@ Sistema de diseño **"Tienda local"**. Sirve para cualquier giro (D-51).
   - Tiene la misma caché de 5 minutos y siempre responde 200: sin BD, o con un color que no es hex, va la paleta Base.
   - El layout la enlaza con `<link rel="stylesheet">`, así la CSP no necesita estilos en línea.
 
+## Home, footer y errores (PUB-004, PUB-009, PUB-012)
+
+- **`usePagina()`** hace una sola petición a `/api/page`, que comparten el Home y el footer (misma clave de `useFetch`). Cuando la respuesta llega bien, guarda el contacto (teléfono, correo y WhatsApp) en el navegador.
+- **`InicioHero.vue`** muestra el hero a todo el ancho con prioridad de carga (LCP).
+  - Sin imagen, usa el fondo del color de marca (`--primary`).
+  - El título usa `clamp()` y `overflow-wrap: anywhere`, así que uno largo no rompe el diseño.
+- **`PieDePagina.vue`** muestra solo los campos con valor:
+  - teléfono con `tel:+52…`, correo con `mailto:` y WhatsApp con `wa.me/…?text=`;
+  - redes con su icono y en su orden;
+  - `© <año actual> <titular>`.
+  - Sin datos, queda solo la línea de copyright.
+- **`ErrorServicio.vue`** aparece si `/api/page` falla: mensaje amable, "Reintentar" y el contacto guardado de una visita anterior, dentro del layout (encabezado y menú siguen funcionando).
+- **`app/error.vue`** atiende cualquier otro error con un mensaje amable y reintento, o "Ir al inicio" en un 404. Nunca deja la pantalla en blanco.
+
 ## Pruebas
 
 - Vitest (`test/unit/**/*.spec.ts`): entorno `node` para lógica pura. Los componentes que no usan auto-imports de Nuxt se prueban con `@vue/test-utils` en `jsdom`; se indica con `// @vitest-environment jsdom` al inicio del archivo.

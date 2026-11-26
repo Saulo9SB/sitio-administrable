@@ -12,12 +12,23 @@ import App from './App.vue'
 import router from './router'
 import { primeVueOptions } from './plugins/primevue'
 import { cargarTemaInicial } from './tema/temaAdmin'
+import { configurarHttp } from './api/http'
+import { useSessionStore } from './stores/session'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
 app.use(PrimeVue, primeVueOptions)
+
+// ADM-003: una sesión vencida (401) lleva al login sin recargar la página.
+configurarHttp({
+  alNoAutorizado: () => {
+    useSessionStore().marcarAnonimo()
+    const desde = router.currentRoute.value.fullPath
+    void router.push({ name: 'login', query: desde === '/' ? {} : { desde } })
+  },
+})
 
 app.mount('#app')
 

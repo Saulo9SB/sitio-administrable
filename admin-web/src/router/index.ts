@@ -17,6 +17,10 @@ declare module 'vue-router' {
     /** Permiso necesario para entrar; sin él la ruta redirige a /403. */
     permiso?: Permiso
     titulo?: string
+    /** No exige sesión (login). */
+    publica?: boolean
+    /** Se muestra sin el menú lateral (login y cambio de contraseña). */
+    sinLayout?: boolean
   }
 }
 
@@ -38,6 +42,18 @@ const rutasDelMenu: RouteRecordRaw[] = MENU.flatMap((s) => s.items)
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomeView, meta: { titulo: 'Inicio' } },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/LoginView.vue'),
+    meta: { titulo: 'Iniciar sesión', publica: true, sinLayout: true },
+  },
+  {
+    path: '/cambiar-contrasena',
+    name: 'cambiar-contrasena',
+    component: () => import('../views/CambiarContrasenaView.vue'),
+    meta: { titulo: 'Cambiar contraseña', sinLayout: true },
+  },
   ...rutasDelMenu,
   // Catálogo de componentes comunes (ADM-006): solo en desarrollo, no se publica.
   ...(import.meta.env.DEV
@@ -73,8 +89,25 @@ export function permisoGuard(
   return { name: 'forbidden', query: { desde: to.fullPath } }
 }
 
+/**
+ * Guard de sesión (ADM-003): sin sesión → /login (recordando a dónde iba); con contraseña temporal,
+ * solo la pantalla de cambio. La primera vez consulta /auth/me.
+ */
+export async function sesionGuard(to: RouteLocationNormalized): Promise<true | RouteLocationRaw> {
+  const session = useSessionStore()
+  if (to.meta.publica) return true
+  if ((await session.cargar()) !== 'autenticado') {
+    return { name: 'login', query: to.fullPath === '/' ? {} : { desde: to.fullPath } }
+  }
+  if (session.usuario?.debeCambiarContrasena && to.name !== 'cambiar-contrasena') {
+    return { name: 'cambiar-contrasena' }
+  }
+  return true
+}
+
 export function crearRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
   const router = createRouter({ history, routes })
+  router.beforeEach(sesionGuard)
   router.beforeEach((to) => permisoGuard(to, useSessionStore().puede))
   router.afterEach((to) => {
     document.title = to.meta.titulo ? `${to.meta.titulo} · Administración` : 'Administración'

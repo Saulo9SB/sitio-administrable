@@ -102,6 +102,16 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
   Un archivo inválido nunca llega a la API.
 - **Progreso.** Sube con `XMLHttpRequest`, porque `fetch` no informa el progreso de subida, y emite `subida` o `error`.
 
+## Sesión y login (ADM-003)
+
+- **Guard del router** (`sesionGuard`). La primera vez consulta `/auth/me`. Sin sesión lleva a `/login?desde=…`; con contraseña temporal, solo deja entrar a `/cambiar-contrasena`.
+- **Pantallas.** `/login` y `/cambiar-contrasena` se muestran sin el menú lateral (`meta.sinLayout`).
+- **Mensaje de error del login.** Es el mismo para toda falla, para no revelar si el correo existe, y avisa del bloqueo de 15 minutos tras varios intentos. Si el usuario tiene MFA, aparece el campo del código.
+- **Cambio de contraseña.** Valida en el navegador (10+ caracteres con letras y números, `auth/contrasena.ts`) y la API vuelve a validar.
+- **Sesión vencida.** Un 401 en cualquier petición lleva al login sin recargar (`configurarHttp` en `main.ts`).
+- **Botón "Salir".** Está en la barra superior y llama a `/auth/logout`.
+- **Modo sin login.** Si `VITE_DEV_PERMISSIONS` está definido en `npm run dev` (lo usan las pruebas E2E), la sesión se da por iniciada con esos permisos y no se llama a la API.
+
 ## Pruebas de interfaz (Playwright)
 
 ```bash
