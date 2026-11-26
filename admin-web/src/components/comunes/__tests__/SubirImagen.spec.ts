@@ -13,6 +13,10 @@ const archivo = (bytes: number[], tamano = bytes.length, nombre = 'foto.png') =>
   return new File([contenido], nombre, { type: 'image/png' })
 }
 const dims = (ancho: number) => () => Promise.resolve({ ancho, alto: 600 })
+const svg = () =>
+  new File(['<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'logo.svg', {
+    type: 'image/svg+xml',
+  })
 
 describe('validación de imágenes en el navegador (ADM-013)', () => {
   it('reconoce el formato por los bytes, no por la extensión', () => {
@@ -40,6 +44,28 @@ describe('validación de imágenes en el navegador (ADM-013)', () => {
   it('el ancho mínimo depende del uso', async () => {
     expect((await validarImagen(archivo(PNG), 'hero', dims(1599))).ok).toBe(false)
     expect((await validarImagen(archivo(PNG), 'seccion', dims(800))).ok).toBe(true)
+  })
+
+  it('logo (ADM-041): acepta SVG sin leer dimensiones; otros usos no', async () => {
+    const lector = vi.fn<(archivo: Blob) => Promise<{ ancho: number; alto: number }>>(dims(10))
+    expect(await validarImagen(svg(), 'logo', lector)).toEqual({ ok: true, formato: 'svg' })
+    expect(lector).not.toHaveBeenCalled()
+    expect(await validarImagen(svg(), 'producto', lector)).toEqual({
+      ok: false,
+      error: 'El archivo no es una imagen JPG, PNG o WebP.',
+    })
+  })
+
+  it('logo (ADM-041): máximo 1 MB y sin JPG', async () => {
+    const pesado = await validarImagen(archivo(PNG, 1024 * 1024 + 1), 'logo', dims(400))
+    expect(pesado).toEqual({
+      ok: false,
+      error: 'La imagen pesa más de 1 MB. Redúcela antes de subirla.',
+    })
+    // 1 MB y un byte sigue siendo válido para los demás usos (máximo 5 MB).
+    expect((await validarImagen(archivo(PNG, 1024 * 1024 + 1), 'seccion', dims(800))).ok).toBe(true)
+    const jpg = await validarImagen(archivo([0xff, 0xd8, 0xff, 0xe0]), 'logo', dims(400))
+    expect(jpg).toEqual({ ok: false, error: 'El archivo no es una imagen PNG, WebP o SVG.' })
   })
 })
 
@@ -101,5 +127,59 @@ describe('SubirImagen', () => {
 
     expect(enviados[0]!.get('uso')).toBe('producto')
     expect(wrapper.emitted('subida')![0]).toEqual([{ ancho: 1000 }])
+  })
+
+  it('con metodo PUT usa PUT y muestra el error del archivo de un 400 por campo (API-069)', async () => {
+    const metodos: string[] = []
+    class XhrRechazo {
+      upload = {}
+      status = 400
+      responseText = JSON.stringify({
+        title: 'El logo no es válido.',
+        code: 'svg_inseguro',
+        errors: { archivo: ['El SVG trae contenido no permitido.'] },
+      })
+      withCredentials = false
+      onload?: () => void
+      open(metodo: string) {
+        metodos.push(metodo)
+      }
+      setRequestHeader() {}
+      send() {
+        this.onload?.()
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', XhrRechazo)
+    const wrapper = mount(SubirImagen, {
+      props: { uso: 'logo', ruta: '/tema/logo', metodo: 'PUT', campos: { alt: 'Logo' } },
+      global: { plugins: [[PrimeVue, primeVueOptions]] },
+    })
+    expect(wrapper.get('[data-testid="archivo"]').attributes('accept')).toContain('image/svg+xml')
+
+    const input = wrapper.get('[data-testid="archivo"]')
+    Object.defineProperty(input.element, 'files', { value: [svg()] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(metodos).toEqual(['PUT'])
+    expect(wrapper.get('[data-testid="error-imagen"]').text()).toBe(
+      'El SVG trae contenido no permitido.',
+    )
+  })
+
+  it('si antesDeSubir dice que no, el archivo válido no se envía', async () => {
+    const xhr = vi.fn<() => void>()
+    vi.stubGlobal('XMLHttpRequest', xhr)
+    const wrapper = mount(SubirImagen, {
+      props: { uso: 'logo', ruta: '/tema/logo', antesDeSubir: () => false },
+      global: { plugins: [[PrimeVue, primeVueOptions]] },
+    })
+    const input = wrapper.get('[data-testid="archivo"]')
+    Object.defineProperty(input.element, 'files', { value: [svg()] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(xhr).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="error-imagen"]').exists()).toBe(false)
   })
 })

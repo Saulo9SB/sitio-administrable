@@ -13,6 +13,7 @@ import router from './router'
 import { primeVueOptions } from './plugins/primevue'
 import { cargarTemaInicial } from './tema/temaAdmin'
 import { configurarHttp } from './api/http'
+import { useIdentidadStore } from './stores/identidad'
 import { useSessionStore } from './stores/session'
 
 const app = createApp(App)
@@ -34,4 +35,7 @@ configurarHttp({
 app.mount('#app')
 
 // ADM-040: el tema del negocio se aplica en cuanto llega; sin él, queda la paleta base.
-void cargarTemaInicial()
+// ADM-041: el mismo GET trae el logo que muestra el encabezado.
+void cargarTemaInicial().then((tema) => {
+  if (tema) useIdentidadStore().desdeTema(tema)
+})

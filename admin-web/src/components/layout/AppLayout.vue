@@ -4,13 +4,19 @@ import { RouterLink, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 
+import { urlArchivo } from '@/components/comunes/imagenes'
+import { useIdentidadStore } from '@/stores/identidad'
 import { useSessionStore } from '@/stores/session'
 
 import SideNav from './SideNav.vue'
 
-/** Menú lateral fijo en escritorio; en pantallas < 992 px se abre como panel con el botón ☰. */
+/**
+ * Menú lateral fijo en escritorio; en pantallas < 992 px se abre como panel con el botón ☰.
+ * ADM-041: la barra muestra el logo del negocio; sin logo, el nombre comercial en texto.
+ */
 const menuMovilAbierto = ref(false)
 const session = useSessionStore()
+const identidad = useIdentidadStore()
 const router = useRouter()
 
 async function salir() {
@@ -33,7 +39,16 @@ async function salir() {
         data-testid="abrir-menu"
         @click="menuMovilAbierto = true"
       />
-      <strong class="layout__marca">Administración del sitio</strong>
+      <span class="layout__marca" data-testid="marca-negocio">
+        <img
+          v-if="identidad.logo"
+          :src="urlArchivo(identidad.logo.clave)"
+          :alt="identidad.logo.alt || identidad.nombre"
+          class="layout__logo"
+          data-testid="logo-encabezado"
+        />
+        <strong v-else>{{ identidad.nombre }}</strong>
+      </span>
       <RouterLink
         v-if="session.usuario"
         :to="{ name: 'mfa' }"
@@ -101,9 +116,19 @@ async function salir() {
 }
 
 .layout__marca {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.layout__logo {
+  display: block;
+  max-height: 2.25rem;
+  max-width: 10rem;
+  object-fit: contain;
 }
 
 .layout__hamburguesa {

@@ -6,8 +6,17 @@ import type { TokensTema } from '@sitio/tema'
  * Muestra cómo se ven los colores en la tienda (ADM-039): botón primario, badges de estado,
  * tarjeta de producto con "Agregar" y contador del carrito. Los tokens se aplican solo a este
  * bloque (variables CSS en línea), así la vista previa no cambia el resto del admin.
+ * ADM-041: la barra lleva el logo del negocio; sin logo, el nombre comercial en texto.
  */
-const props = defineProps<{ tokens: TokensTema; modo: 'claro' | 'oscuro' }>()
+const props = withDefaults(
+  defineProps<{
+    tokens: TokensTema
+    modo: 'claro' | 'oscuro'
+    logo?: { url: string; alt: string } | null
+    nombre?: string
+  }>(),
+  { logo: null, nombre: 'Mi tienda' },
+)
 
 const estilo = computed(() => ({
   ...Object.fromEntries(Object.entries(props.tokens).map(([k, v]) => [`--${k}`, v])),
@@ -26,7 +35,14 @@ const estilo = computed(() => ({
   >
     <figcaption class="previa__titulo">{{ modo === 'claro' ? 'Claro' : 'Oscuro' }}</figcaption>
     <div class="previa__barra">
-      <strong>Mi tienda</strong>
+      <img
+        v-if="logo"
+        :src="logo.url"
+        :alt="logo.alt || nombre"
+        class="previa__logo"
+        data-testid="previa-logo"
+      />
+      <strong v-else data-testid="previa-nombre">{{ nombre }}</strong>
       <span class="previa__carrito" aria-label="Carrito con 3 productos">
         <i class="pi pi-shopping-cart" aria-hidden="true" />
         <span class="previa__contador" data-testid="contador">3</span>
@@ -75,6 +91,13 @@ const estilo = computed(() => ({
 
 .previa__carrito {
   position: relative;
+}
+
+.previa__logo {
+  display: block;
+  max-height: 1.75rem;
+  max-width: 8rem;
+  object-fit: contain;
 }
 
 .previa__contador {
