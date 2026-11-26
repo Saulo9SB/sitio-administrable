@@ -174,4 +174,90 @@ public static class SqlRoles
         """;
 
     public const string DropVistaPublicaPagina = "DROP VIEW v_public_page;";
+
+    /// <summary>
+    /// DB-034: catálogo de la tienda en línea. Solo productos publicados y con "vender en línea".
+    /// <list type="bullet">
+    /// <item><c>disponible</c> = suma de físico − apartado en el almacén principal A01 de cada
+    /// sucursal activa de una empresa activa; las bodegas secundarias no cuentan para la venta en
+    /// línea. Sin existencias es 0 y el sitio lo muestra como agotado (no se oculta).</item>
+    /// <item>Imágenes con la principal primero; categorías (la principal primero) y marcas solo
+    /// activas.</item>
+    /// <item><c>busqueda</c>: nombre, SKU, código de barras, descripción corta, marcas y categorías
+    /// normalizados con <c>normalizar_nombre</c>; el sitio normaliza el término igual y usa LIKE.</item>
+    /// </list>
+    /// No expone datos fiscales (clave SAT, objeto de impuesto, IVA), estado ni auditoría.
+    /// </summary>
+    public const string CreateVistasPublicasCatalogo =
+        $$"""
+        CREATE VIEW v_public_producto AS
+        SELECT p.id,
+               p.slug,
+               p.sku,
+               p.nombre,
+               p.descripcion_corta,
+               p.descripcion,
+               p.precio,
+               u.abreviatura AS unidad_abreviatura,
+               u.nombre AS unidad_nombre,
+               u.nombre_plural AS unidad_nombre_plural,
+               u.decimales AS unidad_decimales,
+               u.cantidad_minima AS unidad_cantidad_minima,
+               u.incremento AS unidad_incremento,
+               coalesce(d.disponible, 0) AS disponible,
+               img.imagenes,
+               cat.categorias,
+               mar.marcas,
+               normalizar_nombre(concat_ws(' ', p.nombre, p.sku, p.codigo_barras, p.descripcion_corta, mar.nombres, cat.nombres)) AS busqueda,
+               p.published_at,
+               p.updated_at
+          FROM producto p
+          JOIN unidad_medida u ON u.id = p.unidad_medida_id
+          LEFT JOIN LATERAL (
+                SELECT sum(e.stock - e.reservado) AS disponible
+                  FROM existencia e
+                  JOIN almacen a ON a.id = e.almacen_id AND a.es_principal AND a.activo
+                  JOIN sucursal s ON s.id = a.sucursal_id AND s.activa
+                  JOIN empresa em ON em.id = s.empresa_id AND em.activa
+                 WHERE e.producto_id = p.id) d ON true
+         CROSS JOIN LATERAL (
+                SELECT coalesce(jsonb_agg(jsonb_build_object(
+                           'key', i.imagen_clave, 'alt', i.texto_alternativo, 'width', i.ancho, 'height', i.alto)
+                           ORDER BY i.es_principal DESC, i.orden), '[]'::jsonb) AS imagenes
+                  FROM producto_imagen i
+                 WHERE i.producto_id = p.id) img
+         CROSS JOIN LATERAL (
+                SELECT coalesce(jsonb_agg(jsonb_build_object('slug', c.slug, 'nombre', c.nombre)
+                           ORDER BY pc.es_principal DESC, c.orden, c.nombre), '[]'::jsonb) AS categorias,
+                       string_agg(c.nombre, ' ') AS nombres
+                  FROM producto_categoria pc
+                  JOIN categoria c ON c.id = pc.categoria_id AND c.activa
+                 WHERE pc.producto_id = p.id) cat
+         CROSS JOIN LATERAL (
+                SELECT coalesce(jsonb_agg(jsonb_build_object('slug', m.slug, 'nombre', m.nombre)
+                           ORDER BY pm.orden), '[]'::jsonb) AS marcas,
+                       string_agg(m.nombre, ' ') AS nombres
+                  FROM producto_marca pm
+                  JOIN marca m ON m.id = pm.marca_id AND m.activa
+                 WHERE pm.producto_id = p.id) mar
+         WHERE p.estado = 'publicado' AND p.vender_en_linea;
+
+        CREATE VIEW v_public_categoria AS
+        SELECT c.slug, c.nombre, c.orden, c.mostrar_en_menu, count(*) AS productos
+          FROM categoria c
+          JOIN producto_categoria pc ON pc.categoria_id = c.id
+          JOIN v_public_producto vp ON vp.id = pc.producto_id
+         WHERE c.activa
+         GROUP BY c.id;
+
+        CREATE VIEW v_public_tienda AS
+        SELECT t.tienda_abierta, t.mensaje_cerrada, t.umbral_pocas_existencias, t.whatsapp_pedidos
+          FROM store_settings t;
+
+        REVOKE ALL ON v_public_producto, v_public_categoria, v_public_tienda FROM {{AdminApi}};
+        GRANT SELECT ON v_public_producto, v_public_categoria, v_public_tienda TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistasPublicasCatalogo =
+        "DROP VIEW v_public_tienda; DROP VIEW v_public_categoria; DROP VIEW v_public_producto;";
 }
