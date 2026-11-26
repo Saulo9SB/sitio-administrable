@@ -392,7 +392,7 @@ admin.MapPost("/productos", (CrearProducto cmd, ...) => ...).WithValidation<Crea
 
 Si el cuerpo no es válido, el endpoint no llega a ejecutarse.
 
-## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-008, API-041 a API-045, API-049, API-060, API-066, API-047, API-048, API-067, API-068, API-070, API-033 a API-035, API-037)
+## Endpoints de administración (API-002, API-009, API-011, API-012, API-019, API-021, API-026, API-027, API-029, API-030, API-008, API-041 a API-045, API-049, API-060, API-066, API-047, API-048, API-067, API-068, API-070, API-033 a API-035, API-037, API-038, API-040, API-046)
 
 Todos van bajo `/api/admin`.
 
@@ -414,6 +414,9 @@ Todos van bajo `/api/admin`.
 | `/products` | GET `?q=&categoria=&marca=&estado=&falta=&agotado=&pocas=&pagina=&tamano=` | API-037: `q` busca en el nombre sin acentos (`normalizar_nombre`, índice trigram), el SKU o el código de barras. Filtros combinables: `estado` (`borrador`, `publicado`, `inactivo`), `falta` (un campo de `faltantes`), `agotado` (disponible ≤ 0) y `pocas` (disponible > 0 y ≤ mínimo). Las existencias son las de la sucursal del usuario (SEC-009); el Administrador ve el total. Estado o campo desconocido → 400. Cada renglón trae `disponible` y `faltantes` |
 | `/products/{id}` | GET, PUT, DELETE | API-033: detalle con categorías, marcas, imágenes y `faltantes`. El PUT reemplaza todo: `categoriaIds` (al menos una) con `categoriaPrincipalId` y `marcaIds` en orden (0 o más). Categorías o marcas nuevas inexistentes o inactivas, clave SAT fuera del catálogo o unidad inactiva → 400. Al cambiar la principal, sus datos SAT sugeridos llenan **solo** los campos SAT vacíos. Código de barras opcional: EAN-8, UPC-A o EAN-13 con dígito verificador (400 `codigoBarras`) y único (409 `codigo_barras_duplicado`). Un publicado que quedaría incompleto → 409 `producto_incompleto` con `faltantes`. API-035: DELETE solo de borradores (si no, 409 `solo_borrador`); con líneas de pedido → 409 `producto_con_pedidos`. Borra las imágenes en cascada y después sus archivos |
 | `/products/{id}/publish`, `/products/{id}/deactivate`, `/products/{id}/activate` | POST | API-034: publica si está completo; si no, 409 `producto_incompleto` con `faltantes` (`precio`, `categoriaPrincipal` —sin principal o inactiva—, `claveProdServ`, `unidadMedida`, `objetoImpuesto`, `imagenPrincipal`; la tasa de IVA vacía es exento). Un inactivo no se publica (409 `producto_inactivo`). API-035: desactivar deja el producto inactivo; activar lo vuelve a publicar si está completo (si no, 409 con `faltantes`); un borrador no se activa (409 `producto_borrador`) |
+| `/products/import` | POST `?dryRun=true` multipart (`archivo`) | API-038: CSV (UTF-8, BOM opcional, coma) o XLSX (primera hoja) con la [plantilla de productos](#plantilla-de-productos-api-038-api-046). Responde `{ total, validas, conErrores, filas: [{ fila, valida, errores: [{ columna, mensaje }] }] }` **sin guardar nada**; `fila` es el renglón de la hoja (encabezado = 1). Reglas de la edición (API-033): SKU existente (vacío = alta nueva) y no repetido, código de barras con dígito verificador y único, nombre único, precio > 0, unidad por clave existente y activa, clave SAT del catálogo, categorías y marcas existentes y activas (una inexistente es error de la fila) y, si `estado` es `publicado`, los datos para publicar. 400: sin `dryRun=true` (`importacion_no_disponible`: guardar es API-039), sin archivo (`archivo_requerido`), > 5 MB (`archivo_muy_grande`), ilegible o no UTF-8 (`archivo_invalido`), sin las columnas (`encabezados_faltantes` con `faltantes`) |
+| `/products/images/import` | POST multipart (`archivo` ZIP) | API-040: cada imagen se asigna al producto cuyo SKU (sin importar mayúsculas) o código de barras es el nombre del archivo sin extensión; si no tenía principal queda como principal (alt = nombre, como API-032) y si no, va a la galería mientras haya lugar (máx. 5). Responde `{ asignadas, agregadas, noEncontrados: [archivo], rechazadas: [{ archivo, motivo }] }` (imagen inválida o galería llena). Se ignoran carpetas, `__MACOSX/`, archivos ocultos y `Thumbs.db`. **Seguridad:** el ZIP se lee en memoria, nunca se escribe en disco, y se revisa completo antes de asignar nada; se rechaza todo con 400 si: pesa > 50 MB (`archivo_muy_grande`), no es ZIP (`zip_invalido`), tiene > 200 entradas (`demasiadas_entradas`), alguna ruta es absoluta, usa `..`, `.`, `\`, `:`, segmentos vacíos o caracteres de control (`ruta_insegura`, zip slip), una entrada descomprimida pasa de 5 MB (`imagen_muy_grande`) o el total descomprimido pasa de 200 MB o una entrada se descomprime a más de lo que declara (`zip_sospechoso`, zip bomb). Como Kestrel acepta por omisión ~28.6 MB por petición, **solo este endpoint** sube el límite del cuerpo y del multipart a 51 MB (`RequestSizeLimit` + `WithFormOptions`) |
+| `/products/export` | GET `?formato=csv\|xlsx` | API-046: descarga (`Content-Disposition: attachment`, `productos-AAAAMMDD.csv` o `.xlsx`, fecha UTC) con exactamente las columnas de la plantilla y una fila por producto en cualquier estado, ordenados por SKU. El CSV lleva BOM UTF-8 para Excel. Formato desconocido → 400 (`formato`). Pide `productos.ver` (403 sin él) |
 | `/payment-methods/{clave}` | PUT | Activar o desactivar y ajustar el vencimiento. Siempre queda al menos uno activo (409 `ultimo_metodo_activo`); SPEI exige sus datos (409 `spei_sin_datos`) |
 | `/users` | GET `?q=&pagina=&tamano=`, POST | Lista con rol, sucursal, estado, MFA y último acceso. Crear (API-004): correo único (409 `email_duplicado`). Si no es Administrador, exige una sucursal activa (400 `sucursalId`). Devuelve la **contraseña temporal una sola vez** y el usuario debe cambiarla al entrar |
 | `/users/{id}/deactivate`, `/users/{id}/activate` | POST | Nadie se desactiva a sí mismo (409 `no_auto_desactivar`) y siempre queda un Administrador activo (409 `ultimo_admin`). Desactivar cierra sus sesiones |
@@ -456,6 +459,28 @@ Todos van bajo `/api/admin`.
 
 - **Qué guarda.** En un cambio guarda solo las columnas que cambiaron; si no cambió nada, no escribe.
 - **Qué nunca guarda.** Las columnas de auditoría ni las propiedades marcadas con `[NoAuditar]`, como hashes y secretos.
+
+### Plantilla de productos (API-038, API-046)
+
+Una sola definición, `PlantillaProductos` (Application), la usan la importación y la exportación, así que el archivo exportado se puede volver a importar. Columnas, en este orden (los encabezados no distinguen mayúsculas ni el orden al importar; las columnas extra se ignoran):
+
+| Columna | Contenido |
+|---|---|
+| `sku` | SKU de un producto existente; vacío = producto nuevo (el SKU lo asigna el sistema) |
+| `codigo_barras` | EAN-8, UPC-A o EAN-13 con dígito verificador; opcional |
+| `nombre` | Obligatorio |
+| `descripcion_corta`, `descripcion` | Texto opcional |
+| `precio` | Decimal con punto (`199.90`), mayor que 0 |
+| `unidad` | Clave de la unidad de medida (`PZA`) |
+| `clave_prod_serv` | Clave SAT de 8 dígitos del catálogo |
+| `objeto_impuesto` | `01` a `04` (`2` se lee como `02`) |
+| `tasa_iva` | Decimal (`0.16`); vacío = exento |
+| `categorias` | Nombres (o slugs) separados por `\|`; la primera es la principal |
+| `marcas` | Nombres (o slugs) separados por `\|`, en orden |
+| `vender_en_linea` | `si`/`no` (acepta `sí`, `true`/`false`, `1`/`0`, `verdadero`/`falso`) |
+| `estado` | `borrador` (si va vacío), `publicado` o `inactivo` |
+
+**Fórmulas (CSV injection).** Al exportar, un texto que empieza con `=`, `+`, `-`, `@`, tabulador o retorno se prefija con `'` para que Excel no lo ejecute; al importar, ese apóstrofo se quita. En XLSX las celdas se escriben como texto en línea y los números como números.
 
 ## Sesión (SEC-001, SEC-002)
 

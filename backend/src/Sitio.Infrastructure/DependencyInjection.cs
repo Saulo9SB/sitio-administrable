@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sitio.Application.Catalogos;
 using Sitio.Application.Common;
+using Sitio.Infrastructure.HojasCalculo;
 using Sitio.Infrastructure.Persistence;
 
 namespace Sitio.Infrastructure;
@@ -35,6 +37,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
         services.TryAddScoped<IFiltroSucursal, SinFiltroSucursal>();
+        services.TryAddSingleton<IHojaCalculo, HojaCalculoXlsx>(); // API-038 / API-046
         services.AddScoped<AuditingInterceptor>();
         services.AddScoped<AuditLogInterceptor>();
 
