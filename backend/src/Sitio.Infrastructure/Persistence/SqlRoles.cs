@@ -190,6 +190,38 @@ public static class SqlRoles
     public const string DropVistaAvisoPrivacidad = "DROP VIEW v_public_aviso_privacidad;";
 
     /// <summary>
+    /// PUB-013: lo que el sitio público necesita para la tienda además del catálogo: sucursales
+    /// activas (con sus datos de contacto, sin encargado ni auditoría), marcas activas con productos
+    /// públicos y métodos de pago activos con su vencimiento.
+    /// </summary>
+    public const string CreateVistasPublicasTienda =
+        $$"""
+        CREATE VIEW v_public_sucursal AS
+        SELECT s.id, s.abreviatura, s.nombre, s.direccion, s.telefono, s.horario, s.mapa_url, s.codigo_postal
+          FROM sucursal s
+          JOIN empresa e ON e.id = s.empresa_id AND e.activa
+         WHERE s.activa;
+
+        CREATE VIEW v_public_marca AS
+        SELECT m.slug, m.nombre, m.orden, count(*) AS productos
+          FROM marca m
+          JOIN producto_marca pm ON pm.marca_id = m.id
+          JOIN v_public_producto vp ON vp.id = pm.producto_id
+         WHERE m.activa
+         GROUP BY m.id;
+
+        CREATE VIEW v_public_metodo_pago AS
+        SELECT clave, nombre, vencimiento_minutos, orden
+          FROM metodo_pago
+         WHERE activo;
+
+        REVOKE ALL ON v_public_sucursal, v_public_marca, v_public_metodo_pago FROM {{AdminApi}};
+        GRANT SELECT ON v_public_sucursal, v_public_marca, v_public_metodo_pago TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistasPublicasTienda = "DROP VIEW v_public_metodo_pago; DROP VIEW v_public_marca; DROP VIEW v_public_sucursal;";
+
+    /// <summary>
     /// DB-034: catálogo de la tienda en línea. Solo productos publicados y con "vender en línea".
     /// <list type="bullet">
     /// <item><c>disponible</c> = suma de físico − apartado en el almacén principal A01 de cada

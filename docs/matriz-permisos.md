@@ -39,9 +39,10 @@ GET pide el de lectura; POST, PUT, PATCH y DELETE, el de escritura.
 |---|---|---|
 | `/home`, `/footer`, `/sections` | contenido.ver | contenido.editar |
 | `/tema` (PUT), `/tema/paletas`, `/store-settings`, `/payment-methods` | configuracion.ver | configuracion.editar |
-| `/empresas`, `/sucursales`, `/almacenes`, `/catalogos/regimen-capital` | configuracion.ver | configuracion.editar |
+| `/empresas`, `/sucursales`, `/almacenes`, `/catalogos/regimen-capital`, `/catalogos/sat` | configuracion.ver | configuracion.editar |
 | `/marcas`, `/categories`, `/unidades-medida` | productos.ver | productos.editar |
 | `/audit` | auditoria.ver | auditoria.ver |
 | `/users`, `/roles`, `/permisos` | usuarios.ver | usuarios.editar |
+| `/inventory` | inventario.ver | inventario.ajustar |
 
 **Solo piden sesión:** `/auth/*` (el login, ni eso), `GET /tema` (el admin lo necesita para pintarse) y `POST /imagenes/validar`.

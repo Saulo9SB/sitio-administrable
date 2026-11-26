@@ -123,7 +123,9 @@ app.MapAdminApi()
     .MapSeccionesYRedes()
     .MapCategoriasMetodosAuditoria()
     .MapImagenes()
-    .MapUsuariosRoles();
+    .MapUsuariosRoles()
+    .MapInventario()
+    .MapCatalogosSat();
 
 await app.RunAsync().ConfigureAwait(false);
 return 0;

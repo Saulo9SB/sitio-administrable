@@ -35,11 +35,13 @@ public static class PermisosPorRuta
         ("/api/admin/sucursales", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/almacenes", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/catalogos/regimen-capital", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
+        ("/api/admin/catalogos/sat", Permisos.ConfiguracionVer, Permisos.ConfiguracionEditar),
         ("/api/admin/marcas", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/categories", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/unidades-medida", Permisos.ProductosVer, Permisos.ProductosEditar),
         ("/api/admin/audit", Permisos.AuditoriaVer, Permisos.AuditoriaVer),
         ("/api/admin/users", Permisos.UsuariosVer, Permisos.UsuariosEditar),
+        ("/api/admin/inventory", Permisos.InventarioVer, Permisos.InventarioAjustar),
         ("/api/admin/roles", Permisos.UsuariosVer, Permisos.UsuariosEditar),
         ("/api/admin/permisos", Permisos.UsuariosVer, Permisos.UsuariosEditar),
     ];

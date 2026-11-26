@@ -11,6 +11,7 @@ import { esHexValido, generarTema, normalizarHex, type Tema } from '@sitio/tema'
 import { api } from '@/api/http'
 import { useErroresFormulario } from '@/api/formulario'
 import ConfirmarAccion from '@/components/comunes/ConfirmarAccion.vue'
+import ModificadoPor from '@/components/comunes/ModificadoPor.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
 import VistaPreviaTema from '@/components/tema/VistaPreviaTema.vue'
 import { aplicarTema, type PaletaApi, type TemaApi } from '@/tema/temaAdmin'
@@ -172,6 +173,7 @@ const etiquetas = {
   <section class="vista identidad">
     <h1>Identidad</h1>
     <p class="texto-secundario">Colores de tu negocio en la tienda y en este panel.</p>
+    <ModificadoPor :modificado="guardado?.modificado" />
 
     <ResumenErrores
       :errores="errores.resumen.value"

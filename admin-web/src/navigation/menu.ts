@@ -118,6 +118,27 @@ export const MENU: readonly MenuSeccion[] = [
         permiso: Permisos.usuariosVer,
       },
       {
+        ruta: 'roles',
+        path: '/usuarios/roles',
+        etiqueta: 'Roles y permisos',
+        icono: 'pi pi-shield',
+        permiso: Permisos.usuariosVer,
+      },
+      {
+        ruta: 'tienda-config',
+        path: '/configuracion/tienda',
+        etiqueta: 'Tienda y pagos',
+        icono: 'pi pi-shop',
+        permiso: Permisos.configuracionVer,
+      },
+      {
+        ruta: 'auditoria',
+        path: '/auditoria',
+        etiqueta: 'Auditoría',
+        icono: 'pi pi-history',
+        permiso: Permisos.auditoriaVer,
+      },
+      {
         ruta: 'identidad',
         path: '/configuracion/identidad',
         etiqueta: 'Identidad',

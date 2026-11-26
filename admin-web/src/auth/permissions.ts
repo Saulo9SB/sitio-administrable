@@ -13,6 +13,9 @@ export const Permisos = {
   clientesVer: 'clientes.ver',
   configuracionVer: 'configuracion.ver',
   usuariosVer: 'usuarios.ver',
+  usuariosEditar: 'usuarios.editar',
+  configuracionEditar: 'configuracion.editar',
+  auditoriaVer: 'auditoria.ver',
 } as const
 
 export type Permiso = (typeof Permisos)[keyof typeof Permisos]

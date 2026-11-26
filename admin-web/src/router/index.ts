@@ -28,6 +28,11 @@ declare module 'vue-router' {
 const VISTAS: Record<string, () => Promise<unknown>> = {
   identidad: () => import('../views/IdentidadView.vue'), // ADM-039
   marcas: () => import('../views/MarcasView.vue'), // ADM-042
+  usuarios: () => import('../views/UsuariosView.vue'), // ADM-007
+  roles: () => import('../views/RolesView.vue'), // ADM-008
+  empresa: () => import('../views/EmpresaView.vue'), // ADM-009
+  auditoria: () => import('../views/AuditoriaView.vue'), // ADM-012
+  'tienda-config': () => import('../views/TiendaView.vue'), // ADM-028
 }
 
 /** Pantallas del menú; las que aún no existen muestran un aviso hasta su tarea ADM-xxx. */
