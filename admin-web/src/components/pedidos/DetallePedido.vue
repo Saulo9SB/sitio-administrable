@@ -4,6 +4,7 @@ import Message from 'primevue/message'
 
 import { api, ApiError } from '@/api/http'
 import EstadoBadge from '@/components/comunes/EstadoBadge.vue'
+import { enlaceLlamar, enlaceWhatsApp } from './contacto'
 import { ETIQUETA_METODO, ETIQUETA_TIPO } from './filtros'
 
 /**
@@ -125,6 +126,14 @@ const CAMPO_HISTORIAL: Record<string, string> = {
   cliente: 'Cliente',
 }
 
+const llamar = computed(() => (pedido.value ? enlaceLlamar(pedido.value.cliente.telefono) : null))
+const whatsapp = computed(() =>
+  pedido.value
+    ? enlaceWhatsApp(pedido.value.cliente.telefono, pedido.value.folio, pedido.value.cliente.nombre)
+    : null,
+)
+const imprimir = () => window.print()
+
 const direccionTexto = computed(() => {
   const d = pedido.value?.direccion
   if (!d) return null
@@ -161,6 +170,30 @@ const direccionTexto = computed(() => {
           Cancelado con dinero cobrado: falta registrar el reembolso.
         </Message>
       </header>
+
+      <div class="detalle-pedido__acciones" data-testid="acciones-contacto">
+        <a v-if="llamar" :href="llamar" class="detalle-pedido__accion" data-testid="llamar">
+          <i class="pi pi-phone" aria-hidden="true" /> Llamar
+        </a>
+        <a
+          v-if="whatsapp"
+          :href="whatsapp"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="detalle-pedido__accion"
+          data-testid="whatsapp"
+        >
+          <i class="pi pi-whatsapp" aria-hidden="true" /> WhatsApp
+        </a>
+        <button
+          type="button"
+          class="detalle-pedido__accion"
+          data-testid="imprimir"
+          @click="imprimir"
+        >
+          <i class="pi pi-print" aria-hidden="true" /> Imprimir nota
+        </button>
+      </div>
 
       <section class="detalle-pedido__seccion">
         <h3>Cliente</h3>
@@ -285,6 +318,45 @@ const direccionTexto = computed(() => {
           </li>
         </ol>
       </section>
+
+      <!-- ADM-034: nota imprimible. Solo existe en la impresión; cabe en carta y en ticket de 80 mm. -->
+      <Teleport to="body">
+        <article class="nota-impresion" data-testid="nota-impresion">
+          <h1>Pedido {{ pedido.folio }}</h1>
+          <p>{{ fecha(pedido.createdAt) }} · {{ pedido.sucursalNombre }}</p>
+          <p>
+            <strong>{{ pedido.cliente.nombre }}</strong> · {{ telefono(pedido.cliente.telefono) }}
+          </p>
+          <p>
+            {{ ETIQUETA_TIPO[pedido.tipoEntrega] ?? pedido.tipoEntrega }} ·
+            {{ ETIQUETA_METODO[pedido.metodoPago] ?? pedido.metodoPago }}
+          </p>
+          <template v-if="direccionTexto">
+            <p>{{ direccionTexto.linea1 }}</p>
+            <p>{{ direccionTexto.linea2 }}</p>
+            <p v-if="direccionTexto.referencias">Ref.: {{ direccionTexto.referencias }}</p>
+          </template>
+          <p v-if="pedido.notas">Nota: {{ pedido.notas }}</p>
+          <table>
+            <tbody>
+              <tr v-for="l in pedido.lineas" :key="l.id">
+                <td>{{ l.cantidad }} {{ l.unidad }} {{ l.nombre }}</td>
+                <td class="num">{{ moneda.format(l.subtotal) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Envío</td>
+                <td class="num">{{ moneda.format(pedido.envio) }}</td>
+              </tr>
+              <tr>
+                <th scope="row">Total</th>
+                <th class="num">{{ moneda.format(pedido.total) }}</th>
+              </tr>
+            </tfoot>
+          </table>
+        </article>
+      </Teleport>
     </template>
   </div>
 </template>
@@ -351,5 +423,73 @@ const direccionTexto = computed(() => {
   margin: 0;
   padding-left: 1.25rem;
   font-size: 0.875rem;
+}
+.detalle-pedido__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.detalle-pedido__accion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--p-content-border-color, #cbd5e1);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+</style>
+
+<style>
+/* ADM-034: la nota solo se ve al imprimir; todo lo demás se oculta. Sin anchos fijos: se adapta a
+   carta y a ticket de 80 mm (el ancho lo pone el papel). */
+.nota-impresion {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 6mm;
+  }
+  body > *:not(.nota-impresion) {
+    display: none !important;
+  }
+  .nota-impresion {
+    display: block;
+    max-width: 100%;
+    color: #000;
+    font:
+      11pt/1.3 system-ui,
+      sans-serif;
+  }
+  .nota-impresion h1 {
+    margin: 0 0 2mm;
+    font-size: 14pt;
+  }
+  .nota-impresion p {
+    margin: 0 0 1mm;
+    overflow-wrap: anywhere;
+  }
+  .nota-impresion table {
+    width: 100%;
+    margin-top: 2mm;
+    border-collapse: collapse;
+  }
+  .nota-impresion td,
+  .nota-impresion th {
+    padding: 0.5mm 0;
+    border-top: 1px dashed #000;
+    text-align: left;
+    vertical-align: top;
+  }
+  .nota-impresion .num {
+    padding-left: 2mm;
+    text-align: right;
+    white-space: nowrap;
+  }
 }
 </style>

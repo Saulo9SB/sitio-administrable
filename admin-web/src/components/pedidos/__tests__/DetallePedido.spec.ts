@@ -163,3 +163,32 @@ describe('Detalle del pedido (ADM-032)', () => {
     )
   })
 })
+
+describe('Nota imprimible y contacto (ADM-034)', () => {
+  beforeEach(() => {
+    apiMock.mockReset()
+    document.body.innerHTML = ''
+  })
+
+  it('enlaces de llamar y WhatsApp con el teléfono del cliente', async () => {
+    apiMock.mockResolvedValue(DETALLE)
+    const w = await montar()
+    expect(w.get('[data-testid="llamar"]').attributes('href')).toBe('tel:+524771234567')
+    expect(w.get('[data-testid="whatsapp"]').attributes('href')).toMatch(
+      /^https:\/\/wa\.me\/524771234567\?text=/,
+    )
+  })
+
+  it('la nota imprimible trae folio, productos, total y dirección', async () => {
+    apiMock.mockResolvedValue(DETALLE)
+    const w = await montar()
+    const nota = document.querySelector('[data-testid="nota-impresion"]')!
+    expect(nota.textContent).toContain('Pedido F-000123')
+    expect(nota.textContent).toContain('Martillo 16 oz')
+    expect(nota.textContent).toContain('$300.00')
+    expect(nota.textContent).toContain('Madero 120')
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    await w.get('[data-testid="imprimir"]').trigger('click')
+    expect(print).toHaveBeenCalled()
+  })
+})
