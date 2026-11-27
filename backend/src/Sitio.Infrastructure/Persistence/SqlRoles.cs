@@ -270,6 +270,27 @@ public static class SqlRoles
     public const string DropVistaZonaEntrega = "DROP VIEW v_public_zona_entrega;";
 
     /// <summary>
+    /// PUB-028: catálogos del SAT para "Necesito factura": regímenes con el tipo de persona al que
+    /// aplican y los usos de CFDI que admite cada uno. Son catálogos públicos, sin datos personales.
+    /// </summary>
+    public const string CreateVistasSatPublicas =
+        $$"""
+        CREATE VIEW v_public_regimen_fiscal AS
+        SELECT r.clave, r.descripcion, r.aplica_fisica, r.aplica_moral,
+               coalesce((SELECT jsonb_agg(x.uso_cfdi_clave ORDER BY x.uso_cfdi_clave)
+                           FROM sat_regimen_fiscal_uso_cfdi x WHERE x.regimen_fiscal_clave = r.clave), '[]'::jsonb) AS usos
+          FROM sat_regimen_fiscal r;
+
+        CREATE VIEW v_public_uso_cfdi AS
+        SELECT u.clave, u.descripcion, u.aplica_fisica, u.aplica_moral FROM sat_uso_cfdi u;
+
+        REVOKE ALL ON v_public_regimen_fiscal, v_public_uso_cfdi FROM {{AdminApi}};
+        GRANT SELECT ON v_public_regimen_fiscal, v_public_uso_cfdi TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistasSatPublicas = "DROP VIEW v_public_uso_cfdi; DROP VIEW v_public_regimen_fiscal;";
+
+    /// <summary>
     /// DB-042: datos para volver a pagar con tarjeta (nueva preferencia de Mercado Pago) a partir
     /// del token público. Solo si el pago sigue pendiente y no ha vencido; si no, la excepción
     /// <c>pedido_no_reintentable</c>. SECURITY DEFINER: el sitio no lee la tabla pedido.

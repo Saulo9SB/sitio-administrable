@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   direccionParaPedido,
+  facturaParaPedido,
+  filtrarPorPersona,
+  tipoPersonaDeRfc,
+  validarFactura,
+  type DatosFactura,
   explicarErrorPedido,
   metodosParaEntrega,
   textoVencimiento,
@@ -146,5 +151,53 @@ describe('checkout: errores al confirmar (PUB-031)', () => {
 
   it('sin conexión dice que el carrito sigue guardado', () => {
     expect(explicarErrorPedido(undefined, 503).mensaje).toContain('carrito sigue guardado')
+  })
+})
+
+describe('checkout: Necesito factura (PUB-028)', () => {
+  const factura = (d: Partial<DatosFactura> = {}): DatosFactura => ({
+    rfc: 'LOAA800101AB1', razonSocial: 'Ana López Arriaga', regimenFiscal: '612', usoCfdi: 'G03',
+    codigoPostal: '37000', correo: 'ana@correo.mx', ...d,
+  })
+
+  it('el tipo de persona se deduce del RFC', () => {
+    expect(tipoPersonaDeRfc('loaa-800101-ab1')).toBe('fisica')
+    expect(tipoPersonaDeRfc('ABC010203XY9')).toBe('moral')
+    expect(tipoPersonaDeRfc('ABC')).toBeNull()
+  })
+
+  it('filtra regímenes por tipo de persona; sin RFC muestra todos', () => {
+    const R = [
+      { clave: '601', descripcion: 'General de Ley PM', fisica: false, moral: true },
+      { clave: '612', descripcion: 'Actividades Empresariales', fisica: true, moral: false },
+      { clave: '626', descripcion: 'RESICO', fisica: true, moral: true },
+    ]
+    expect(filtrarPorPersona(R, 'moral').map((r) => r.clave)).toEqual(['601', '626'])
+    expect(filtrarPorPersona(R, 'fisica').map((r) => r.clave)).toEqual(['612', '626'])
+    expect(filtrarPorPersona(R, null)).toHaveLength(3)
+  })
+
+  it('datos completos no tienen errores', () => {
+    expect(validarFactura(factura())).toEqual({})
+  })
+
+  it.each([
+    ['LOAA80010', 'El RFC no es válido'],
+    ['XAXX010101000', 'RFC genérico'],
+    ['', 'Escribe el RFC.'],
+  ])('RFC %s → error en el campo', (rfc, texto) => {
+    expect(validarFactura(factura({ rfc })).rfc).toContain(texto)
+  })
+
+  it('pide régimen, uso, CP y correo', () => {
+    expect(Object.keys(validarFactura(factura({ regimenFiscal: '', usoCfdi: '', codigoPostal: '370', correo: '' })))).toEqual([
+      'regimenFiscal', 'usoCfdi', 'codigoPostal', 'correo',
+    ])
+  })
+
+  it('los datos para el pedido van normalizados', () => {
+    expect(facturaParaPedido(factura({ rfc: 'loaa 800101 ab1', razonSocial: ' Ana López ' }))).toMatchObject({
+      rfc: 'LOAA800101AB1', razonSocial: 'ANA LÓPEZ',
+    })
   })
 })
