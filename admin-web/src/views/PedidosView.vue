@@ -18,6 +18,7 @@ import EstadoVacio from '@/components/comunes/EstadoVacio.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
 import ResumenDia from '@/components/pedidos/ResumenDia.vue'
 import DetallePedido from '@/components/pedidos/DetallePedido.vue'
+import { usePollingPedidos } from '@/components/pedidos/polling'
 import { estadoDe } from '@/components/comunes/estados'
 import {
   aParametros,
@@ -83,6 +84,7 @@ async function cargar() {
   try {
     const resp = await api<Pagina<PedidoResumen>>(`/orders?${aParametros(filtros.value)}`)
     pedidos.value = resp.items
+    conocer(resp.items)
     total.value = resp.total
   } catch (e) {
     pedidos.value = []
@@ -136,6 +138,24 @@ watch(q, (v) => {
   }, 300)
 })
 
+// ADM-031: pedidos nuevos o recién pagados se resaltan unos segundos y recargan lista y resumen.
+const resumenDia = ref<InstanceType<typeof ResumenDia>>()
+const resaltados = ref(new Set<string>())
+const avisoNuevos = ref(0)
+const { sonido, alternarSonido, conocer } = usePollingPedidos((ids) => {
+  resaltados.value = new Set([...resaltados.value, ...ids])
+  avisoNuevos.value += ids.length
+  void cargar()
+  void resumenDia.value?.cargar()
+  setTimeout(() => {
+    const quedan = new Set(resaltados.value)
+    ids.forEach((id) => quedan.delete(id))
+    resaltados.value = quedan
+  }, 15_000)
+})
+const claseFila = (p: PedidoResumen) =>
+  resaltados.value.has(p.id) ? 'pedidos__fila pedidos__fila--nueva' : 'pedidos__fila'
+
 function cambiarPagina(e: DataTablePageEvent) {
   // El paginador también emite al ajustar su posición mientras carga; solo cuenta lo que pide la persona.
   if (cargando.value) return
@@ -175,7 +195,29 @@ const telefono = (t: string) =>
       </div>
     </header>
 
-    <ResumenDia />
+    <div class="pedidos__vivo">
+      <p v-if="avisoNuevos" class="pedidos__aviso" role="status" data-testid="aviso-nuevos">
+        <i class="pi pi-bell" aria-hidden="true" />
+        {{
+          avisoNuevos === 1
+            ? 'Hay 1 pedido nuevo o pagado'
+            : `Hay ${avisoNuevos} pedidos nuevos o pagados`
+        }}
+        <button type="button" class="pedidos__descartar" @click="avisoNuevos = 0">Entendido</button>
+      </p>
+      <span v-else class="texto-secundario">Se actualiza cada 30 segundos.</span>
+      <Button
+        :label="sonido ? 'Sonido activado' : 'Sonido desactivado'"
+        :icon="sonido ? 'pi pi-volume-up' : 'pi pi-volume-off'"
+        text
+        size="small"
+        :aria-pressed="sonido"
+        data-testid="alternar-sonido"
+        @click="alternarSonido"
+      />
+    </div>
+
+    <ResumenDia ref="resumenDia" />
 
     <ResumenErrores
       :errores="[]"
@@ -284,7 +326,7 @@ const telefono = (t: string) =>
       :loading="cargando"
       data-testid="tabla-pedidos"
       row-hover
-      :row-class="() => 'pedidos__fila'"
+      :row-class="claseFila"
       @page="cambiarPagina"
       @row-click="abrirDetalle"
     >
@@ -387,6 +429,37 @@ const telefono = (t: string) =>
   cursor: pointer;
 }
 :deep(.pedidos__fila) {
+  cursor: pointer;
+}
+:deep(.pedidos__fila--nueva) {
+  background: var(--p-highlight-background, #fef3c7) !important;
+  box-shadow: inset 4px 0 0 var(--p-primary-color, #f59e0b);
+}
+.pedidos__vivo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.pedidos__aviso {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: 6px;
+  background: var(--p-highlight-background, #fef3c7);
+  font-weight: 600;
+}
+.pedidos__descartar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  text-decoration: underline;
   cursor: pointer;
 }
 :global(.pedidos__panel.p-drawer) {

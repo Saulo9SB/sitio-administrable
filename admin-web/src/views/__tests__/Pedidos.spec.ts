@@ -159,4 +159,22 @@ describe('Pedidos (ADM-030)', () => {
     expect(router.currentRoute.value.query).toEqual({ estadoPago: 'pendiente', pedido: 'p1' })
     expect(apiMock.mock.calls.filter(([r]) => r.startsWith('/orders?'))).toHaveLength(listasAntes)
   })
+
+  it('un pedido recién pagado se resalta y avisa (ADM-031)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    apiMock.mockImplementation(async (ruta: string) =>
+      ruta.startsWith('/orders/changes')
+        ? { items: [{ ...PEDIDOS[0], estadoPago: 'pagado' }], marca: '2026-11-27T17:00:00Z' }
+        : { items: PEDIDOS, total: 2, numeroPagina: 1, tamano: 25 },
+    )
+    const wrapper = await montar()
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    vi.useRealTimers()
+    expect(apiMock.mock.calls.some(([r]) => r.startsWith('/orders/changes?since='))).toBe(true)
+    expect(wrapper.get('[data-testid="aviso-nuevos"]').text()).toContain(
+      'Hay 1 pedido nuevo o pagado',
+    )
+    expect(wrapper.findAll('tr.pedidos__fila--nueva')).toHaveLength(1)
+  })
 })
