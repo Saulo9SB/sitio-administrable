@@ -26,7 +26,7 @@ public sealed record DiferenciaFactura(string Campo, string? Pedido, string? Cli
 public sealed record PedidoLinea(
     Guid Id, Guid ProductoId, string Nombre, string Sku, string Unidad, string? ClaveProdServ, decimal PrecioUnitario, decimal Cantidad, decimal Subtotal);
 
-public sealed record PedidoReembolso(Guid Id, decimal Monto, string Motivo, string Usuario, DateTime CreatedAt);
+public sealed record PedidoReembolso(Guid Id, decimal Monto, string Motivo, string? Referencia, string Usuario, DateTime CreatedAt);
 
 public sealed record PedidoPago(
     Guid Id, string Metodo, string Proveedor, string? ProveedorPagoId, string Estado, decimal Monto, string? Referencia, string Usuario,
@@ -35,7 +35,8 @@ public sealed record PedidoPago(
 public sealed record PedidoHistorial(long Id, string Campo, string? ValorAnterior, string ValorNuevo, string? Motivo, string Usuario, DateTime OcurridoAt);
 
 /// <summary>
-/// API-052: detalle del pedido. <c>Reserva</c>: reservada, convertida (venta), liberada o sin_reserva.
+/// API-052: detalle del pedido. <c>Reserva</c>: reservada, convertida (venta), liberada, devuelta
+/// (venta regresada al almacén al cancelar) o sin_reserva.
 /// <c>ReembolsoPendiente</c>: cancelado con dinero cobrado (API-056 → API-058).
 /// </summary>
 public sealed record PedidoDetalle(
@@ -267,7 +268,8 @@ public static partial class PedidosEndpoints
             }, ct);
         });
 
-        // API-056: cancelar con motivo. Libera la reserva solo si no se convirtió en venta (DB-045).
+        // API-056: cancelar con motivo. Libera la reserva; si ya era venta (pagado sin entregar), la
+        // mercancía regresa al almacén (fn_devolver_venta_pedido). El dinero queda pendiente de reembolso.
         pedidos.MapPost("/{id:guid}/cancel", async Task<IResult> (Guid id, CancelarPedido cmd, SitioDbContext db, ICurrentUser usuario,
             CancellationToken ct) =>
         {
@@ -282,9 +284,18 @@ public static partial class PedidosEndpoints
             {
                 pedido.Cancelar();
                 await MotivoAsync(db, motivo, ct);
-                await FuncionReservaAsync(db, "SELECT fn_liberar_reserva(@pedido, @usuario)", pedido.Id, quien, ct);
+                await LiberarODevolverAsync(db, pedido.Id, quien, ct);
             }, ct);
         });
+    }
+
+    /// <summary>Un pedido cancelado no aparta ni vende: libera la reserva o devuelve la venta (DB-045).</summary>
+    private static async Task LiberarODevolverAsync(SitioDbContext db, Guid pedido, string usuario, CancellationToken ct)
+    {
+        if (await FuncionReservaAsync(db, "SELECT fn_liberar_reserva(@pedido, @usuario)", pedido, usuario, ct) == "ya_convertido")
+        {
+            await FuncionReservaAsync(db, "SELECT fn_devolver_venta_pedido(@pedido, @usuario)", pedido, usuario, ct);
+        }
     }
 
     /// <summary>Largo máximo del motivo en el historial (mismo que el de los reembolsos).</summary>
@@ -340,6 +351,11 @@ public static partial class PedidosEndpoints
         {
             return await comando.ExecuteScalarAsync(ct) as string;
         }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.CheckViolation && e.ConstraintName == "STOCK_INSUFICIENTE")
+        {
+            throw new BusinessRuleException("STOCK_INSUFICIENTE",
+                $"{e.MessageText} No hay existencias para surtirlo: reembolsa el pago o registra una entrada de inventario.");
+        }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.CheckViolation)
         {
             throw new BusinessRuleException("inventario_inconsistente",
@@ -351,9 +367,11 @@ public static partial class PedidosEndpoints
     private static async Task<string> ReservaAsync(SitioDbContext db, Guid pedido, CancellationToken ct)
     {
         var tipos = await db.MovimientosInventario.AsNoTracking()
-            .Where(m => m.PedidoId == pedido && (m.Tipo == TipoMovimiento.Reserva || m.Tipo == TipoMovimiento.Entrega || m.Tipo == TipoMovimiento.Liberacion))
+            .Where(m => m.PedidoId == pedido && (m.Tipo == TipoMovimiento.Reserva || m.Tipo == TipoMovimiento.Entrega
+                || m.Tipo == TipoMovimiento.Liberacion || m.Tipo == TipoMovimiento.Entrada))
             .Select(m => m.Tipo).Distinct().ToListAsync(ct);
-        return tipos.Contains(TipoMovimiento.Entrega) ? "convertida"
+        return tipos.Contains(TipoMovimiento.Entrada) ? "devuelta"
+            : tipos.Contains(TipoMovimiento.Entrega) ? "convertida"
             : tipos.Contains(TipoMovimiento.Liberacion) ? "liberada"
             : tipos.Contains(TipoMovimiento.Reserva) ? "reservada"
             : "sin_reserva";
@@ -409,7 +427,7 @@ public static partial class PedidosEndpoints
             p.ExpiresAt, p.PaidAt, p.RequiereFactura, datosFactura, diferencias, lineas,
             [.. pagos.Select(x => new PedidoPago(x.Id, MetodosPago.Clave(x.Metodo), Clave(x.Proveedor), x.ProveedorPagoId, Clave(x.Estado), x.Monto,
                 x.Referencia, x.Usuario, x.CreatedAt,
-                [.. reembolsos.Where(r => r.PagoId == x.Id).Select(r => new PedidoReembolso(r.Id, r.Monto, r.Motivo, r.Usuario, r.CreatedAt))]))],
+                [.. reembolsos.Where(r => r.PagoId == x.Id).Select(r => new PedidoReembolso(r.Id, r.Monto, r.Motivo, r.ProveedorReembolsoId, r.Usuario, r.CreatedAt))]))],
             historial);
     }
 

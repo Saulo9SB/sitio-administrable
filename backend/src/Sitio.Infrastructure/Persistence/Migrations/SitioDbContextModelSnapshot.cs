@@ -2380,14 +2380,14 @@ namespace Sitio.Infrastructure.Persistence.Migrations
                         .HasColumnName("usuario");
 
                     b.Property<string>("ValorAnterior")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
                         .HasColumnName("valor_anterior");
 
                     b.Property<string>("ValorNuevo")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
                         .HasColumnName("valor_nuevo");
 
                     b.HasKey("Id")
@@ -2398,7 +2398,7 @@ namespace Sitio.Infrastructure.Persistence.Migrations
 
                     b.ToTable("historial_pedido", null, t =>
                         {
-                            t.HasCheckConstraint("ck_historial_pedido_campo", "campo IN ('estado_pago', 'estado_entrega')");
+                            t.HasCheckConstraint("ck_historial_pedido_campo", "campo IN ('estado_pago', 'estado_entrega', 'cliente')");
                         });
                 });
 

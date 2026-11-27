@@ -241,4 +241,200 @@ public class PedidosOperacionApiTests(PostgreSqlFixture db) : AdminApiDbTestBase
 
         await AssertFieldErrorAsync(await Client.GetAsync($"{Pedidos}/summary?fecha=10/05/2024"), "fecha");
     }
+
+    private Task PagoAsync(Guid pedido, decimal monto, string metodo = "tarjeta") =>
+        ExecCommittedAsync(
+            "INSERT INTO pago (id, pedido_id, metodo, proveedor, proveedor_pago_id, estado, monto, usuario, created_at) " +
+            $"VALUES (gen_random_uuid(), '{pedido}', '{metodo}', 'mercado_pago', '{Guid.NewGuid():N}', 'aprobado', " +
+            $"{monto.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 'publico', now());");
+
+    /// <summary>Producto con <paramref name="stock"/> piezas en el A01 de la sucursal.</summary>
+    private async Task<Guid> ProductoAsync(Guid sucursal, decimal stock)
+    {
+        var slug = $"ped-{Guid.NewGuid():N}";
+        await ExecCommittedAsync(
+            "INSERT INTO producto (id,nombre,slug,estado,unidad_medida_id,vender_en_linea,created_at,updated_at,updated_by) " +
+            $"VALUES (md5('{slug}')::uuid,'Prod {slug}','{slug}','borrador',(SELECT id FROM unidad_medida WHERE clave='PZA'),false,now(),now(),'qa');" +
+            $"SELECT fn_aplicar_movimiento(md5('{slug}')::uuid, {A01(sucursal)}, 'entrada', {stock}, NULL, 'qa');");
+        Guid id = default;
+        await InRollbackAsync(async sql => id = await sql.ScalarAsync<Guid>($"SELECT md5('{slug}')::uuid"));
+        return id;
+    }
+
+    private static string A01(Guid sucursal) => $"(SELECT id FROM almacen WHERE sucursal_id = '{sucursal}' AND codigo = 'A01')";
+
+    /// <summary>Línea del pedido apartada en el A01 y, según el caso, liberada (venció) o convertida en venta.</summary>
+    private Task LineaAsync(Guid sucursal, Guid pedido, Guid producto, int cantidad, string despues)
+    {
+        var linea = Guid.NewGuid();
+        var sql =
+            "INSERT INTO linea_pedido (id,pedido_id,producto_id,nombre,sku,unidad,precio_unitario,cantidad,subtotal) " +
+            $"VALUES ('{linea}','{pedido}','{producto}','Cable','SKU-QA','pza',50,{cantidad},{cantidad * 50});" +
+            $"INSERT INTO linea_suministro (id,linea_id,almacen_id,cantidad) VALUES (gen_random_uuid(),'{linea}',{A01(sucursal)},{cantidad});" +
+            $"SELECT fn_aplicar_movimiento('{producto}', {A01(sucursal)}, 'reserva', {cantidad}, NULL, 'qa', '{pedido}');";
+        if (despues != "reservada")
+        {
+            sql += $"SELECT fn_aplicar_movimiento('{producto}', {A01(sucursal)}, '{despues}', {cantidad}, NULL, 'qa', '{pedido}');";
+        }
+
+        return ExecCommittedAsync(sql);
+    }
+
+    private async Task<(decimal Stock, decimal Reservado)> ExistenciaAsync(Guid sucursal, Guid producto)
+    {
+        decimal stock = 0, reservado = 0;
+        await InRollbackAsync(async sql =>
+        {
+            stock = await sql.ScalarAsync<decimal>($"SELECT stock FROM existencia WHERE producto_id = '{producto}' AND almacen_id = {A01(sucursal)}");
+            reservado = await sql.ScalarAsync<decimal>($"SELECT reservado FROM existencia WHERE producto_id = '{producto}' AND almacen_id = {A01(sucursal)}");
+        });
+        return (stock, reservado);
+    }
+
+    [Fact]
+    public async Task Refund_is_partial_or_total_and_never_exceeds_what_was_paid()
+    {
+        var sucursal = await SucursalAsync("REEM");
+        var pedido = await PedidoAsync(sucursal, estadoPago: "pagado", metodo: "tarjeta");
+        await PagoAsync(pedido, 100);
+        var ruta = $"{Pedidos}/{pedido}/refund";
+
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { monto = 10 }), "motivo");
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { monto = 0, motivo = "Ajuste" }), "monto");
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { monto = 1.005m, motivo = "Ajuste" }), "monto");
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { motivo = "Ajuste", referencia = new string('x', 101) }), "referencia");
+
+        var parcial = await JsonAsync(await PostAsync(ruta, new { monto = 30, motivo = "Faltó una pieza" }), HttpStatusCode.OK);
+        Assert.Equal("pagado", Texto(parcial, "estadoPago"));
+        var reembolso = Assert.Single(Assert.Single(parcial.GetProperty("pagos").EnumerateArray()).GetProperty("reembolsos").EnumerateArray());
+        Assert.Equal(30m, reembolso.GetProperty("monto").GetDecimal());
+
+        await AssertConflictAsync(await PostAsync(ruta, new { monto = 71, motivo = "Ajuste" }), "monto_excede");
+        await AssertConflictAsync(await PostAsync(ruta, new { motivo = "Todo" }), "cancelar_primero");
+
+        await JsonAsync(await PostAsync($"{Pedidos}/{pedido}/cancel", new { motivo = "Sin existencias" }), HttpStatusCode.OK);
+        var total = await JsonAsync(await PostAsync(ruta, new { motivo = "Cancelado por la tienda", referencia = $"MP-{pedido:N}" }), HttpStatusCode.OK);
+        Assert.Equal("reembolsado", Texto(total, "estadoPago"));
+        Assert.False(total.GetProperty("reembolsoPendiente").GetBoolean());
+        Assert.Contains(total.GetProperty("historial").EnumerateArray(),
+            h => Texto(h, "valorNuevo") == "reembolsado" && Texto(h, "motivo") == "Cancelado por la tienda");
+        await AssertConflictAsync(await PostAsync(ruta, new { monto = 1, motivo = "Otra vez" }), "pedido_no_pagado");
+
+        var otro = await PedidoAsync(sucursal, estadoPago: "pagado", estadoEntrega: "cancelado", metodo: "tarjeta");
+        await PagoAsync(otro, 100);
+        await AssertConflictAsync(await PostAsync($"{Pedidos}/{otro}/refund", new { motivo = "Dup", referencia = $"MP-{pedido:N}" }), "reembolso_duplicado");
+
+        var pendiente = await PedidoAsync(sucursal);
+        await AssertConflictAsync(await PostAsync($"{Pedidos}/{pendiente}/refund", new { motivo = "Nada" }), "pedido_no_pagado");
+    }
+
+    [Fact]
+    public async Task Seller_cannot_refund_or_attend_late_payments()
+    {
+        var sucursal = await SucursalAsync("SINREE");
+        var pedido = await PedidoAsync(sucursal, estadoPago: "pagado_tras_vencimiento", metodo: "tarjeta");
+        using var vendedor = await VendedorAsync(sucursal);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await vendedor.PostAsJsonAsync($"{Pedidos}/{pedido}/refund", new { motivo = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await vendedor.PostAsJsonAsync($"{Pedidos}/{pedido}/late-payment", new { decision = "surtir" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Late_payment_can_be_fulfilled_when_there_is_stock()
+    {
+        var sucursal = await SucursalAsync("TARD");
+        var producto = await ProductoAsync(sucursal, 5);
+        var pedido = await PedidoAsync(sucursal, estadoPago: "pagado_tras_vencimiento", metodo: "tarjeta");
+        await LineaAsync(sucursal, pedido, producto, 2, "liberacion");
+        var ruta = $"{Pedidos}/{pedido}/late-payment";
+
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { decision = "esperar" }), "decision");
+        var surtido = await JsonAsync(await PostAsync(ruta, new { decision = "surtir" }), HttpStatusCode.OK);
+        Assert.Equal("pagado", Texto(surtido, "estadoPago"));
+        Assert.Equal("convertida", Texto(surtido, "reserva"));
+        Assert.Contains(surtido.GetProperty("historial").EnumerateArray(),
+            h => Texto(h, "valorAnterior") == "pagado_tras_vencimiento" && Texto(h, "valorNuevo") == "pagado");
+        Assert.Equal((3m, 0m), await ExistenciaAsync(sucursal, producto));
+        await AssertConflictAsync(await PostAsync(ruta, new { decision = "surtir" }), "no_es_pago_tardio");
+
+        // Sin disponible: 409 y nada se mueve.
+        var grande = await PedidoAsync(sucursal, estadoPago: "pagado_tras_vencimiento", metodo: "tarjeta");
+        await LineaAsync(sucursal, grande, producto, 3, "liberacion");
+        await ExecCommittedAsync($"SELECT fn_aplicar_movimiento('{producto}', {A01(sucursal)}, 'ajuste', -1, 'Merma', 'qa')");
+        await AssertConflictAsync(await PostAsync($"{Pedidos}/{grande}/late-payment", new { decision = "surtir" }), "STOCK_INSUFICIENTE");
+        Assert.Equal((2m, 0m), await ExistenciaAsync(sucursal, producto));
+        Assert.Equal("pagado_tras_vencimiento",
+            Texto(await JsonAsync(await Client.GetAsync($"{Pedidos}/{grande}"), HttpStatusCode.OK), "estadoPago"));
+    }
+
+    [Fact]
+    public async Task Late_payment_refund_cancels_returns_stock_and_refunds_everything()
+    {
+        var sucursal = await SucursalAsync("TREE");
+        var producto = await ProductoAsync(sucursal, 5);
+        var pedido = await PedidoAsync(sucursal, estadoPago: "pagado_tras_vencimiento", metodo: "tarjeta");
+        await LineaAsync(sucursal, pedido, producto, 2, "entrega");
+        await PagoAsync(pedido, 100);
+        Assert.Equal((3m, 0m), await ExistenciaAsync(sucursal, producto));
+        var ruta = $"{Pedidos}/{pedido}/late-payment";
+
+        await AssertFieldErrorAsync(await PostAsync(ruta, new { decision = "reembolsar" }), "motivo");
+        var listo = await JsonAsync(await PostAsync(ruta, new { decision = "reembolsar", motivo = "El cliente ya compró en otro lado" }),
+            HttpStatusCode.OK);
+        Assert.Equal("cancelado", Texto(listo, "estadoEntrega"));
+        Assert.Equal("reembolsado", Texto(listo, "estadoPago"));
+        Assert.Equal("devuelta", Texto(listo, "reserva"));
+        Assert.Equal((5m, 0m), await ExistenciaAsync(sucursal, producto));
+
+        var normal = await PedidoAsync(sucursal, estadoPago: "pagado", metodo: "tarjeta");
+        await AssertConflictAsync(await PostAsync($"{Pedidos}/{normal}/late-payment", new { decision = "surtir" }), "no_es_pago_tardio");
+    }
+
+    [Fact]
+    public async Task Cancelling_a_paid_order_returns_the_sold_stock()
+    {
+        var sucursal = await SucursalAsync("CDEV");
+        var producto = await ProductoAsync(sucursal, 4);
+        var pedido = await PedidoAsync(sucursal, estadoPago: "pagado", metodo: "tarjeta");
+        await LineaAsync(sucursal, pedido, producto, 3, "entrega");
+
+        var cancelado = await JsonAsync(await PostAsync($"{Pedidos}/{pedido}/cancel", new { motivo = "Sin entrega posible" }), HttpStatusCode.OK);
+        Assert.Equal("devuelta", Texto(cancelado, "reserva"));
+        Assert.True(cancelado.GetProperty("reembolsoPendiente").GetBoolean());
+        Assert.Equal((4m, 0m), await ExistenciaAsync(sucursal, producto));
+    }
+
+    [Fact]
+    public async Task Order_customer_can_be_changed_and_customer_lists_its_orders()
+    {
+        var centro = await SucursalAsync("CLIP");
+        var norte = await SucursalAsync("CLIN");
+        var pedido = await PedidoAsync(centro);
+        var ajeno = await PedidoAsync(norte);
+        var telefono = () => "477" + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var cliente = (await JsonAsync(await PostAsync($"{Admin}/customers", new { telefono = telefono(), nombre = "Mostrador Centro", esGenerico = true }),
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var inactivo = (await JsonAsync(await PostAsync($"{Admin}/customers", new { telefono = telefono(), nombre = "Baja", esGenerico = true }),
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await PostAsync($"{Admin}/customers/{inactivo}/deactivate", new { });
+        var ruta = $"{Pedidos}/{pedido}/customer";
+
+        await AssertFieldErrorAsync(await Client.PutAsJsonAsync(ruta, new { }), "clienteId");
+        await AssertFieldErrorAsync(await Client.PutAsJsonAsync(ruta, new { clienteId = Guid.NewGuid() }), "clienteId");
+        await AssertConflictAsync(await Client.PutAsJsonAsync(ruta, new { clienteId = inactivo }), "cliente_inactivo");
+
+        var cambiado = await JsonAsync(await Client.PutAsJsonAsync(ruta, new { clienteId = cliente, motivo = "Es cliente frecuente" }), HttpStatusCode.OK);
+        Assert.Equal(cliente, cambiado.GetProperty("cliente").GetProperty("id").GetGuid());
+        Assert.Contains(cambiado.GetProperty("historial").EnumerateArray(),
+            h => Texto(h, "campo") == "cliente" && Texto(h, "valorNuevo") == "Mostrador Centro" && Texto(h, "motivo") == "Es cliente frecuente");
+        await JsonAsync(await Client.PutAsJsonAsync($"{Pedidos}/{ajeno}/customer", new { clienteId = cliente }), HttpStatusCode.OK);
+
+        var todos = await JsonAsync(await Client.GetAsync($"{Admin}/customers/{cliente}/orders"), HttpStatusCode.OK);
+        Assert.Equal(2, todos.GetProperty("total").GetInt32());
+        using var vendedor = await VendedorAsync(centro);
+        var propios = await JsonAsync(await vendedor.GetAsync($"{Admin}/customers/{cliente}/orders"), HttpStatusCode.OK);
+        Assert.Equal(pedido, Assert.Single(propios.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"{Admin}/customers/{Guid.NewGuid()}/orders")).StatusCode);
+    }
 }

@@ -113,12 +113,23 @@ public sealed class Pago
 public sealed class Reembolso
 {
     public const int MotivoMaxLength = 200;
+    public const int ProveedorIdMaxLength = 100;
 
     private Reembolso()
     {
         Motivo = null!;
         Usuario = null!;
     }
+
+    /// <summary>API-058: reembolso hecho fuera del sistema (Mercado Pago, efectivo, SPEI) y registrado aquí.</summary>
+    public static Reembolso Registrar(Guid pagoId, decimal monto, string motivo, string? referencia, string usuario) => new()
+    {
+        PagoId = pagoId,
+        Monto = monto,
+        Motivo = motivo,
+        ProveedorReembolsoId = referencia,
+        Usuario = usuario,
+    };
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
 
@@ -135,9 +146,15 @@ public sealed class Reembolso
     public DateTime CreatedAt { get; private set; }
 }
 
-/// <summary>Historial de estados del pedido (DB-032): lo escribe un trigger en cada cambio.</summary>
+/// <summary>
+/// Historial del pedido (DB-032): los estados los escribe un trigger en cada cambio; el cambio de
+/// cliente (API-065) lo registra la API.
+/// </summary>
 public sealed class HistorialPedido
 {
+    public const string CampoCliente = "cliente";
+    public const int ValorMaxLength = 150;
+
     private HistorialPedido()
     {
         Campo = null!;
@@ -145,11 +162,22 @@ public sealed class HistorialPedido
         Usuario = null!;
     }
 
+    /// <summary>API-065: el pedido pasó de un cliente a otro (se guardan los nombres).</summary>
+    public static HistorialPedido CambioCliente(Guid pedidoId, string? anterior, string nuevo, string? motivo, string usuario) => new()
+    {
+        PedidoId = pedidoId,
+        Campo = CampoCliente,
+        ValorAnterior = anterior,
+        ValorNuevo = nuevo,
+        Motivo = motivo,
+        Usuario = usuario,
+    };
+
     public long Id { get; private set; }
 
     public Guid PedidoId { get; private set; }
 
-    /// <summary><c>estado_pago</c> o <c>estado_entrega</c>.</summary>
+    /// <summary><c>estado_pago</c>, <c>estado_entrega</c> o <c>cliente</c>.</summary>
     public string Campo { get; private set; }
 
     public string? ValorAnterior { get; private set; }

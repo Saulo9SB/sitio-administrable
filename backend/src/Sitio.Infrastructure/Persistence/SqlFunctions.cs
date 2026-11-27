@@ -1247,4 +1247,94 @@ public static class SqlFunctions
         {{CreateFnConsultarPedidoToken}}
         GRANT EXECUTE ON FUNCTION fn_consultar_pedido_token(text) TO {{SqlRoles.AdminApi}}, {{SqlRoles.Public}};
         """;
+
+    /// <summary>
+    /// API-057 (surtir un pago tardío): si la reserva sigue apartada la convierte; si ya se liberó
+    /// (el pedido venció), vuelve a apartar con lo disponible hoy —primero el A01, como DB-030— y la
+    /// convierte en venta en el mismo paso ('reserva' + 'entrega'), reemplazando linea_suministro.
+    /// Sin disponible suficiente lanza STOCK_INSUFICIENTE y no mueve nada. Idempotente: con un
+    /// 'entrega' del pedido devuelve 'ya_convertido'.
+    /// </summary>
+    public const string CreateFnSurtirPagoTardio =
+        $$"""
+        CREATE FUNCTION fn_surtir_pago_tardio(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v_sucursal uuid; v_linea record; v_almacen record; v_pendiente numeric; v_toma numeric;
+        BEGIN
+            SELECT sucursal_id INTO v_sucursal FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrega') THEN
+                RETURN 'ya_convertido';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='liberacion') THEN
+                RETURN fn_convertir_reserva_venta(p_pedido_id,p_usuario);
+            END IF;
+
+            FOR v_linea IN
+                SELECT l.id,l.producto_id,l.nombre,l.cantidad FROM linea_pedido l WHERE l.pedido_id=p_pedido_id ORDER BY l.producto_id
+            LOOP
+                DELETE FROM linea_suministro WHERE linea_id=v_linea.id;
+                v_pendiente:=v_linea.cantidad;
+                FOR v_almacen IN
+                    SELECT a.id,e.stock-e.reservado AS disponible
+                      FROM almacen a JOIN existencia e ON e.almacen_id=a.id
+                     WHERE a.sucursal_id=v_sucursal AND a.activo AND e.producto_id=v_linea.producto_id
+                     ORDER BY a.es_principal DESC, a.codigo ASC
+                     FOR UPDATE OF e
+                LOOP
+                    EXIT WHEN v_pendiente<=0;
+                    IF v_almacen.disponible>0 THEN
+                        v_toma:=least(v_pendiente,v_almacen.disponible);
+                        PERFORM fn_aplicar_movimiento(v_linea.producto_id,v_almacen.id,'reserva',v_toma,'Reserva por pago tardío',p_usuario,p_pedido_id);
+                        PERFORM fn_aplicar_movimiento(v_linea.producto_id,v_almacen.id,'entrega',v_toma,'Venta por pago tardío',p_usuario,p_pedido_id);
+                        INSERT INTO linea_suministro (id,linea_id,almacen_id,cantidad) VALUES (gen_random_uuid(),v_linea.id,v_almacen.id,v_toma);
+                        v_pendiente:=v_pendiente-v_toma;
+                    END IF;
+                END LOOP;
+                IF v_pendiente>0 THEN
+                    RAISE EXCEPTION 'Disponible insuficiente para %: faltan %.', v_linea.nombre,v_pendiente
+                        USING ERRCODE='check_violation', CONSTRAINT='STOCK_INSUFICIENTE';
+                END IF;
+            END LOOP;
+            RETURN 'surtido';
+        END; $$;
+        REVOKE ALL ON FUNCTION fn_surtir_pago_tardio(uuid,text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_surtir_pago_tardio(uuid,text) TO {{SqlRoles.AdminApi}};
+        """;
+
+    /// <summary>
+    /// API-056/API-057: un pedido cancelado cuya reserva ya era venta (pagado, sin entregar) regresa la
+    /// mercancía al almacén de donde salió, con un 'entrada' ligado al pedido. Una sola vez por pedido
+    /// ('ya_devuelto'); sin venta no hace nada ('sin_venta').
+    /// </summary>
+    public const string CreateFnDevolverVentaPedido =
+        $$"""
+        CREATE FUNCTION fn_devolver_venta_pedido(p_pedido_id uuid,p_usuario text)
+        RETURNS text LANGUAGE plpgsql AS $$
+        DECLARE v record;
+        BEGIN
+            PERFORM 1 FROM pedido WHERE id=p_pedido_id FOR UPDATE;
+            IF NOT FOUND THEN RETURN 'pedido_no_encontrado'; END IF;
+            IF EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrada') THEN
+                RETURN 'ya_devuelto';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrega') THEN
+                RETURN 'sin_venta';
+            END IF;
+            FOR v IN
+                SELECT m.producto_id,m.almacen_id,sum(m.cantidad) AS cantidad
+                  FROM movimiento_inventario m WHERE m.pedido_id=p_pedido_id AND m.tipo='entrega'
+                 GROUP BY m.producto_id,m.almacen_id ORDER BY m.producto_id,m.almacen_id
+            LOOP
+                PERFORM fn_aplicar_movimiento(v.producto_id,v.almacen_id,'entrada',v.cantidad,
+                                              'Devolución por cancelación del pedido',p_usuario,p_pedido_id);
+            END LOOP;
+            RETURN 'devuelto';
+        END; $$;
+        REVOKE ALL ON FUNCTION fn_devolver_venta_pedido(uuid,text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION fn_devolver_venta_pedido(uuid,text) TO {{SqlRoles.AdminApi}};
+        """;
+
+    public const string DropFnSurtirYDevolverPedido =
+        "DROP FUNCTION fn_devolver_venta_pedido(uuid,text); DROP FUNCTION fn_surtir_pago_tardio(uuid,text);";
 }

@@ -38,6 +38,8 @@ public static partial class PedidosEndpoints
         MapLista(pedidos);
         MapConsultas(pedidos);
         MapAcciones(pedidos);
+        MapReembolsos(pedidos);
+        MapClientePedido(admin, pedidos);
         return admin;
     }
 

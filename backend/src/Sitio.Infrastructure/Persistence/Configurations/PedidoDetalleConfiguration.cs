@@ -104,17 +104,21 @@ internal sealed class ReembolsoConfiguration : IEntityTypeConfiguration<Reembols
     }
 }
 
-/// <summary>DB-032: historial de estados, escrito por el trigger <c>tg_pedido_historial</c>.</summary>
+/// <summary>
+/// DB-032: historial del pedido. Los estados los escribe el trigger <c>tg_pedido_historial</c>; el
+/// cambio de cliente (API-065) lo registra la API con los nombres.
+/// </summary>
 internal sealed class HistorialPedidoConfiguration : IEntityTypeConfiguration<HistorialPedido>
 {
     public void Configure(EntityTypeBuilder<HistorialPedido> builder)
     {
-        builder.ToTable("historial_pedido", t => t.HasCheckConstraint("ck_historial_pedido_campo", "campo IN ('estado_pago', 'estado_entrega')"));
+        builder.ToTable("historial_pedido", t => t.HasCheckConstraint("ck_historial_pedido_campo",
+            $"campo IN ('estado_pago', 'estado_entrega', '{HistorialPedido.CampoCliente}')"));
         builder.HasKey(h => h.Id);
         builder.Property(h => h.Id).UseIdentityAlwaysColumn();
         builder.Property(h => h.Campo).HasMaxLength(20).IsRequired();
-        builder.Property(h => h.ValorAnterior).HasMaxLength(30);
-        builder.Property(h => h.ValorNuevo).HasMaxLength(30).IsRequired();
+        builder.Property(h => h.ValorAnterior).HasMaxLength(HistorialPedido.ValorMaxLength);
+        builder.Property(h => h.ValorNuevo).HasMaxLength(HistorialPedido.ValorMaxLength).IsRequired();
         builder.Property(h => h.Motivo).HasMaxLength(200);
         builder.Property(h => h.Usuario).HasMaxLength(100).IsRequired();
         builder.Property(h => h.OcurridoAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");

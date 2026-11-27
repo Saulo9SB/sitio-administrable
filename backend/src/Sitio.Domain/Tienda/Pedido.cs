@@ -139,4 +139,69 @@ public sealed class Pedido : AuditableEntity
 
         EstadoEntrega = EstadoEntrega.Cancelado;
     }
+
+    /// <summary>¿Tiene dinero cobrado que se pueda reembolsar?</summary>
+    public bool EstaPagado => EstadoPago is EstadoPago.Pagado or EstadoPago.PagadoTrasVencimiento;
+
+    /// <summary>
+    /// API-058: valida un reembolso. El total solo procede con el pedido cancelado o entregado
+    /// (un pedido en curso se cancela primero); los parciales proceden mientras esté pagado.
+    /// </summary>
+    public void ValidarReembolso(bool total)
+    {
+        if (!EstaPagado)
+        {
+            throw new BusinessRuleException("pedido_no_pagado", EstadoPago == EstadoPago.Reembolsado
+                ? "El pedido ya se reembolsó por completo."
+                : "El pedido no tiene un pago que reembolsar.");
+        }
+
+        if (total && !MaquinaEntrega.EsFinal(EstadoEntrega))
+        {
+            throw new BusinessRuleException("cancelar_primero",
+                "Para reembolsar todo, primero cancela el pedido (o atiende el pago tardío con la opción Reembolsar).");
+        }
+    }
+
+    /// <summary>API-058: el pago quedó reembolsado por completo.</summary>
+    public void MarcarReembolsado()
+    {
+        ValidarReembolso(total: true);
+        EstadoPago = EstadoPago.Reembolsado;
+    }
+
+    /// <summary>
+    /// API-057: el pago llegó después del vencimiento y se decide surtir; el pedido sigue como pagado
+    /// normal (la reserva ya debe estar convertida en venta).
+    /// </summary>
+    public void SurtirPagoTardio()
+    {
+        ValidarPagoTardio();
+        if (EstadoEntrega == EstadoEntrega.Cancelado)
+        {
+            throw new BusinessRuleException("pedido_cancelado", "El pedido está cancelado; solo procede reembolsar.");
+        }
+
+        EstadoPago = EstadoPago.Pagado;
+    }
+
+    /// <summary>API-057: solo un pedido pagado tras vencer espera la decisión surtir o reembolsar.</summary>
+    public void ValidarPagoTardio()
+    {
+        if (EstadoPago != EstadoPago.PagadoTrasVencimiento)
+        {
+            throw new BusinessRuleException("no_es_pago_tardio", "El pedido no tiene un pago tardío por atender.");
+        }
+    }
+
+    /// <summary>API-065: liga el pedido a un cliente del catálogo (activo).</summary>
+    public void AsignarCliente(Guid clienteId, bool clienteActivo)
+    {
+        if (!clienteActivo)
+        {
+            throw new BusinessRuleException("cliente_inactivo", "El cliente está inactivo; reactívalo o elige otro.");
+        }
+
+        ClienteId = clienteId;
+    }
 }
