@@ -59,6 +59,13 @@ export const MENU: readonly MenuSeccion[] = [
         permiso: Permisos.pedidosVer,
       },
       {
+        ruta: 'zonas-entrega',
+        path: '/zonas-entrega',
+        etiqueta: 'Zonas de entrega',
+        icono: 'pi pi-map-marker',
+        permiso: Permisos.configuracionVer,
+      },
+      {
         ruta: 'productos',
         path: '/productos',
         etiqueta: 'Productos',

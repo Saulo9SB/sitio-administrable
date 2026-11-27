@@ -136,6 +136,10 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
+## Zonas de entrega (ADM-029)
+
+`/zonas-entrega` (permiso `configuracion.ver`; editar pide `configuracion.editar`) lista por sucursal las zonas de `GET /api/admin/delivery-zones` (API-049): códigos postales, costo de envío ("Gratis" si es 0), compra mínima y si está activa. El formulario captura los códigos postales uno por renglón o separados por coma: `37000` cubre todo el CP y `37000 Centro` solo esa colonia (`components/zonas/cps.ts`). Un CP que no tiene 5 dígitos se marca junto al campo antes de enviar; los errores del servidor (p. ej. CP que no está en el catálogo) también aparecen ahí. El checkout de la tienda usa estas zonas (PUB-026).
+
 ## Pruebas de interfaz (Playwright)
 
 ```bash
