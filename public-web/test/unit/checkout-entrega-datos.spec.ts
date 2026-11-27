@@ -99,7 +99,7 @@ describe('checkout paso 2: Dirección a domicilio (PUB-027)', () => {
 
   it('la dirección para el pedido recorta y deja nulos los opcionales vacíos', () => {
     expect(direccionParaPedido(direccion({ calle: ' Madero ', interior: ' ' }))).toEqual({
-      calle: 'Madero', numero: '120', interior: null, codigoPostal: '37000', colonia: 'Centro',
+      calle: 'Madero', numero: '120', interior: null, cp: '37000', colonia: 'Centro',
       municipio: 'León', estado: 'Guanajuato', referencias: null,
     })
   })
