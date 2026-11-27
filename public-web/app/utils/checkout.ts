@@ -112,3 +112,71 @@ export function direccionParaPedido(d: Direccion) {
     referencias: d.referencias.trim() || null,
   }
 }
+
+export interface MetodoPagoPublico {
+  clave: string
+  nombre: string
+  vencimientoMinutos: number | null
+}
+
+/**
+ * PUB-029: métodos activos que tienen sentido para la entrega elegida. Efectivo en mostrador solo
+ * al recoger; efectivo a domicilio solo con entrega a domicilio (fn_crear_pedido lo exige).
+ */
+export function metodosParaEntrega(metodos: MetodoPagoPublico[], tipo: TipoEntrega | null): MetodoPagoPublico[] {
+  return metodos.filter((m) => {
+    if (m.clave === 'efectivo_mostrador') return tipo === 'recoger'
+    if (m.clave === 'efectivo_domicilio') return tipo === 'domicilio'
+    return true
+  })
+}
+
+/** Texto del apartado: cuánto tiempo se guarda el pedido sin pagar. */
+export function textoVencimiento(minutos: number | null): string | null {
+  if (minutos == null) return null
+  if (minutos < 60) return `Apartamos tu pedido ${minutos} minutos mientras pagas.`
+  const horas = Math.round(minutos / 6) / 10
+  return `Apartamos tu pedido ${horas} ${horas === 1 ? 'hora' : 'horas'} mientras pagas.`
+}
+
+export type AccionError = 'carrito' | 'entrega' | 'datos' | 'reintentar' | 'ninguna'
+
+/**
+ * PUB-031: cada código de POST /api/orders → mensaje para el cliente y a qué paso volver.
+ * El carrito nunca se pierde por un error.
+ */
+export function explicarErrorPedido(codigo: string | undefined, estado?: number): { mensaje: string; accion: AccionError } {
+  switch (codigo) {
+    case 'stock_insuficiente':
+      return { mensaje: 'Ya no hay suficiente existencia de uno de tus productos. Revisa tu carrito.', accion: 'carrito' }
+    case 'producto_no_disponible':
+    case 'cantidad_invalida':
+      return { mensaje: 'Uno de tus productos cambió o ya no está a la venta. Revisa tu carrito.', accion: 'carrito' }
+    case 'tienda_cerrada':
+      return { mensaje: 'La tienda en línea acaba de cerrar. Tu carrito se guarda para cuando abra.', accion: 'ninguna' }
+    case 'limite_pedidos':
+      return {
+        mensaje: 'Recibimos varios pedidos con este teléfono en la última hora. Espera un poco o escríbenos por WhatsApp.',
+        accion: 'ninguna',
+      }
+    case 'minimo_no_alcanzado':
+    case 'zona_invalida':
+      return { mensaje: 'Revisa la zona de entrega: el mínimo o la zona cambiaron.', accion: 'entrega' }
+    case 'metodo_inactivo':
+      return { mensaje: 'Ese método de pago ya no está disponible. Elige otro.', accion: 'reintentar' }
+    case 'datos_invalidos':
+    case 'pedido_invalido':
+      return { mensaje: 'Revisa tus datos: alguno no es válido.', accion: 'datos' }
+    case 'turnstile_invalido':
+      return { mensaje: 'No pudimos verificar que no eres un robot. Vuelve a intentarlo.', accion: 'reintentar' }
+    case 'sucursal_inactiva':
+      return { mensaje: 'La sucursal ya no recibe pedidos en línea. Elige otra sucursal.', accion: 'carrito' }
+    default:
+      return {
+        mensaje: estado === 503 || !estado
+          ? 'No pudimos registrar tu pedido por un problema de conexión. Tu carrito sigue guardado; intenta de nuevo.'
+          : 'No pudimos registrar tu pedido. Intenta de nuevo.',
+        accion: 'reintentar',
+      }
+  }
+}

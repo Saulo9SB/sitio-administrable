@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   direccionParaPedido,
+  explicarErrorPedido,
+  metodosParaEntrega,
+  textoVencimiento,
   evaluarEntrega,
   NOMBRE_MAXIMO,
   sinErrores,
@@ -102,5 +105,46 @@ describe('checkout paso 2: Dirección a domicilio (PUB-027)', () => {
       calle: 'Madero', numero: '120', interior: null, cp: '37000', colonia: 'Centro',
       municipio: 'León', estado: 'Guanajuato', referencias: null,
     })
+  })
+})
+
+describe('checkout paso 3: Pago (PUB-029)', () => {
+  const METODOS = [
+    { clave: 'tarjeta', nombre: 'Tarjeta', vencimientoMinutos: 30 },
+    { clave: 'efectivo_mostrador', nombre: 'Efectivo en mostrador', vencimientoMinutos: 1440 },
+    { clave: 'efectivo_domicilio', nombre: 'Efectivo al recibir', vencimientoMinutos: null },
+    { clave: 'spei', nombre: 'Transferencia SPEI', vencimientoMinutos: 720 },
+  ]
+
+  it('al recoger no ofrece efectivo a domicilio', () => {
+    expect(metodosParaEntrega(METODOS, 'recoger').map((m) => m.clave)).toEqual(['tarjeta', 'efectivo_mostrador', 'spei'])
+  })
+
+  it('a domicilio no ofrece efectivo en mostrador', () => {
+    expect(metodosParaEntrega(METODOS, 'domicilio').map((m) => m.clave)).toEqual(['tarjeta', 'efectivo_domicilio', 'spei'])
+  })
+
+  it('explica el apartado en minutos u horas', () => {
+    expect(textoVencimiento(30)).toBe('Apartamos tu pedido 30 minutos mientras pagas.')
+    expect(textoVencimiento(60)).toBe('Apartamos tu pedido 1 hora mientras pagas.')
+    expect(textoVencimiento(1440)).toBe('Apartamos tu pedido 24 horas mientras pagas.')
+    expect(textoVencimiento(null)).toBeNull()
+  })
+})
+
+describe('checkout: errores al confirmar (PUB-031)', () => {
+  it.each([
+    ['stock_insuficiente', 'carrito'],
+    ['tienda_cerrada', 'ninguna'],
+    ['limite_pedidos', 'ninguna'],
+    ['minimo_no_alcanzado', 'entrega'],
+    ['datos_invalidos', 'datos'],
+    ['turnstile_invalido', 'reintentar'],
+  ])('%s → volver a %s', (codigo, accion) => {
+    expect(explicarErrorPedido(codigo).accion).toBe(accion)
+  })
+
+  it('sin conexión dice que el carrito sigue guardado', () => {
+    expect(explicarErrorPedido(undefined, 503).mensaje).toContain('carrito sigue guardado')
   })
 })
