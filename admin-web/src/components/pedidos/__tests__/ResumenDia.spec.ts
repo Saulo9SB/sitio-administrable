@@ -13,7 +13,9 @@ vi.mock('@/api/http', async (original) => ({
 enableAutoUnmount(afterEach)
 
 describe('Resumen del día (ADM-035)', () => {
-  beforeEach(() => apiMock.mockReset())
+  beforeEach(() => {
+    apiMock.mockReset()
+  })
 
   it('hoy se calcula en la hora del negocio', () => {
     // 2026-11-28 03:00 UTC = 27 de noviembre a las 21:00 en León.
