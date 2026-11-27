@@ -136,13 +136,15 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
-## Pedidos: lista, detalle y resumen del día (ADM-030, ADM-032, ADM-035)
+## Pedidos: lista, detalle, nota y resumen del día (ADM-030, ADM-032, ADM-034, ADM-035)
 
 `/pedidos` lista los pedidos de `GET /api/admin/orders` (API-050), del más reciente al más antiguo, paginados en el servidor. Cada renglón muestra folio y fecha, cliente con teléfono (y la etiqueta "Factura" si la pidió), tipo de entrega y método, y **dos badges separados**: estado de pago y estado de entrega, siempre con icono y texto (`components/comunes/estados.ts`).
 
 Filtros (RF-O02): búsqueda por folio, teléfono o nombre; estado de pago; estado de entrega; recoger/domicilio; método de pago; rango de fechas. Viven en la URL (`components/pedidos/filtros.ts`): se pueden compartir, recargar o volver con "Atrás", y cambiar un filtro regresa a la página 1. Valores desconocidos en la URL se ignoran. Sin resultados se muestra un estado vacío con "Limpiar filtros". La sucursal la limita el servidor (SEC-009).
 
 Al hacer clic en un renglón o en el folio se abre el **detalle** en un panel lateral (ADM-032, `GET /api/admin/orders/{id}`, API-052): cliente, entrega y dirección, nota, estado del inventario, productos y totales, datos de factura (con aviso si difieren del cliente del catálogo), pagos e historial. El pedido abierto queda en la URL (`?pedido=id`) sin recargar la lista; un 404 dice "Pedido no encontrado o de otra sucursal".
+
+En el detalle (ADM-034): **Llamar** (`tel:+52…`), **WhatsApp** (`wa.me` con el folio en el mensaje) e **Imprimir nota**. La nota solo existe en la impresión (CSS `@media print`): folio, cliente, entrega, dirección, productos y total, sin anchos fijos, por lo que cabe en hoja carta y en ticket de 80 mm (revisado en PDF de ambos tamaños, una página).
 
 Arriba de la lista, el **resumen del día** (ADM-035, `GET /api/admin/orders/summary`, API-059): pedidos (y cancelados), total y cobrado, pendientes de pago, por entregar y total por método. La fecha se elige con un calendario (hoy en hora del Centro de México por omisión); un día sin pedidos muestra ceros y una falla de la API solo avisa, sin bloquear la lista.
 
