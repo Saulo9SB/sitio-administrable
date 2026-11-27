@@ -91,6 +91,19 @@
     "v_public_aviso_privacidad": {
       "texto": "text",
       "updated_at": "timestamp with time zone"
+    },
+    "v_public_uso_cfdi": {
+      "clave": "character varying",
+      "descripcion": "character varying",
+      "aplica_moral": "boolean",
+      "aplica_fisica": "boolean"
+    },
+    "v_public_regimen_fiscal": {
+      "usos": "jsonb",
+      "clave": "character varying",
+      "descripcion": "character varying",
+      "aplica_moral": "boolean",
+      "aplica_fisica": "boolean"
     }
   },
   "funciones": {

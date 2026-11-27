@@ -3,7 +3,11 @@ import {
   direccionParaPedido,
   evaluarEntrega,
   explicarErrorPedido,
+  facturaParaPedido,
+  filtrarPorPersona,
   metodosParaEntrega,
+  tipoPersonaDeRfc,
+  validarFactura,
   textoVencimiento,
   NOMBRE_MAXIMO,
   NOTAS_MAXIMO,
@@ -12,6 +16,8 @@ import {
   validarContacto,
   validarDireccion,
   type DatosContacto,
+  type DatosFactura,
+  type OpcionSat,
   type Direccion,
   type Errores,
   type TipoEntrega,
@@ -24,7 +30,8 @@ import { formatearPrecio } from '../utils/catalogo'
  * PUB-027: paso 2, Datos de contacto y, solo a domicilio, dirección con CP → colonia.
  * PUB-029: paso 3, Pago y confirmación con aviso de privacidad y Turnstile.
  * PUB-031: los errores de POST /api/orders se explican y llevan al paso que hay que corregir.
- * Todo se vuelve a validar en la BD. "Necesito factura" llega con PUB-028.
+ * PUB-028: casilla "Necesito factura" con datos fiscales; el RFC define el tipo de persona y filtra regímenes.
+ * Todo se vuelve a validar en la BD.
  */
 useHead({ title: 'Confirmar pedido' })
 
@@ -90,12 +97,45 @@ const intentoDatos = ref(false)
 const colonias = ref<string[]>([])
 const estadoCp = ref<'' | 'buscando' | 'no-encontrado' | 'error'>('')
 
+// "Necesito factura" (PUB-028)
+const necesitoFactura = ref(false)
+const factura = reactive<DatosFactura>({ rfc: '', razonSocial: '', regimenFiscal: '', usoCfdi: '', codigoPostal: '', correo: '' })
+const catalogos = ref<{ regimenes: (OpcionSat & { usos: string[] })[]; usos: OpcionSat[] } | null>(null)
+const errorCatalogos = ref(false)
+const tipoPersona = computed(() => tipoPersonaDeRfc(factura.rfc))
+const regimenes = computed(() => filtrarPorPersona(catalogos.value?.regimenes ?? [], tipoPersona.value))
+const usos = computed(() => {
+  const r = catalogos.value?.regimenes.find((x) => x.clave === factura.regimenFiscal)
+  const lista = filtrarPorPersona(catalogos.value?.usos ?? [], tipoPersona.value)
+  return r ? lista.filter((u) => r.usos.includes(u.clave)) : lista
+})
+watch(regimenes, (l) => {
+  if (factura.regimenFiscal && !l.some((r) => r.clave === factura.regimenFiscal)) factura.regimenFiscal = ''
+})
+watch(usos, (l) => {
+  if (factura.usoCfdi && !l.some((u) => u.clave === factura.usoCfdi)) factura.usoCfdi = ''
+})
+watch(necesitoFactura, async (si) => {
+  if (!si) return
+  if (!factura.correo) factura.correo = contacto.correo
+  if (catalogos.value) return
+  errorCatalogos.value = false
+  try {
+    catalogos.value = await $fetch('/api/sat/fiscal')
+  } catch {
+    errorCatalogos.value = true
+  }
+})
+const erroresFactura = computed<Errores<DatosFactura>>(() => (necesitoFactura.value ? validarFactura(factura) : {}))
+const factErr = (campo: keyof DatosFactura) => visibles.value[`f_${campo}`]
+
 const erroresContacto = computed<Errores<DatosContacto>>(() => validarContacto(contacto))
 const erroresDireccion = computed<Errores<Direccion>>(() =>
   tipo.value === 'domicilio' ? validarDireccion(direccion) : {},
 )
 const visibles = computed<Record<string, string>>(() => {
-  const todos: Record<string, string | undefined> = { ...erroresContacto.value, ...erroresDireccion.value }
+  const fiscales = Object.fromEntries(Object.entries(erroresFactura.value).map(([k, v]) => [`f_${k}`, v]))
+  const todos: Record<string, string | undefined> = { ...erroresContacto.value, ...erroresDireccion.value, ...fiscales }
   return Object.fromEntries(
     Object.entries(todos).filter(([k, v]) => v && (intentoDatos.value || tocados[k])),
   ) as Record<string, string>
@@ -130,7 +170,9 @@ watch(
 
 function continuarDatos() {
   intentoDatos.value = true
-  if (sinErrores(erroresContacto.value) && sinErrores(erroresDireccion.value)) paso.value = 3
+  if (sinErrores(erroresContacto.value) && sinErrores(erroresDireccion.value) && sinErrores(erroresFactura.value)) {
+    paso.value = 3
+  }
 }
 
 // Paso 3: Pago y confirmación (PUB-029)
@@ -166,7 +208,8 @@ const pedido = computed(() => ({
   correo: contacto.correo.trim() || null,
   notas: contacto.notas.trim() || null,
   direccion: tipo.value === 'domicilio' ? direccionParaPedido(direccion) : null,
-  factura: false,
+  factura: necesitoFactura.value,
+  datosFactura: necesitoFactura.value ? facturaParaPedido(factura) : null,
   lineas: carrito.value.lineas.map((l) => ({ slug: l.slug, cantidad: l.cantidad })),
   turnstile: tokenTurnstile.value,
 }))
@@ -384,6 +427,74 @@ onMounted(() => sucursal.cargar())
             <span>Referencias (opcional)</span>
             <input v-model="direccion.referencias" type="text" placeholder="Entre calles, color de la casa…">
           </label>
+        </fieldset>
+
+
+        <fieldset data-testid="factura">
+          <label class="checkout__casilla">
+            <input v-model="necesitoFactura" type="checkbox" data-testid="necesito-factura">
+            <span>Necesito factura</span>
+          </label>
+          <template v-if="necesitoFactura">
+            <p v-if="errorCatalogos" class="checkout__error" role="alert">No pudimos cargar los regímenes fiscales; intenta de nuevo más tarde.</p>
+            <label class="checkout__campo">
+              <span>RFC</span>
+              <input
+                id="campo-f_rfc" v-model="factura.rfc" type="text" autocapitalize="characters" maxlength="15" data-testid="rfc"
+                :aria-invalid="!!factErr('rfc')" @blur="tocados.f_rfc = true"
+              >
+              <small v-if="factErr('rfc')" class="checkout__error-campo" data-testid="error-rfc">{{ factErr('rfc') }}</small>
+              <small v-else-if="tipoPersona" class="checkout__nota">Persona {{ tipoPersona === 'moral' ? 'moral' : 'física' }}</small>
+            </label>
+            <label class="checkout__campo">
+              <span>Nombre o razón social</span>
+              <input
+                id="campo-f_razonSocial" v-model="factura.razonSocial" type="text" maxlength="300"
+                :aria-invalid="!!factErr('razonSocial')" @blur="tocados.f_razonSocial = true"
+              >
+              <small v-if="factErr('razonSocial')" class="checkout__error-campo">{{ factErr('razonSocial') }}</small>
+            </label>
+            <label class="checkout__campo">
+              <span>Régimen fiscal</span>
+              <select
+                id="campo-f_regimenFiscal" v-model="factura.regimenFiscal" data-testid="regimen"
+                :aria-invalid="!!factErr('regimenFiscal')" @blur="tocados.f_regimenFiscal = true"
+              >
+                <option value="" disabled>Elige el régimen</option>
+                <option v-for="r in regimenes" :key="r.clave" :value="r.clave">{{ r.clave }} — {{ r.descripcion }}</option>
+              </select>
+              <small v-if="factErr('regimenFiscal')" class="checkout__error-campo">{{ factErr('regimenFiscal') }}</small>
+            </label>
+            <label class="checkout__campo">
+              <span>Uso del CFDI</span>
+              <select
+                id="campo-f_usoCfdi" v-model="factura.usoCfdi"
+                :aria-invalid="!!factErr('usoCfdi')" @blur="tocados.f_usoCfdi = true"
+              >
+                <option value="" disabled>Elige el uso</option>
+                <option v-for="u in usos" :key="u.clave" :value="u.clave">{{ u.clave }} — {{ u.descripcion }}</option>
+              </select>
+              <small v-if="factErr('usoCfdi')" class="checkout__error-campo">{{ factErr('usoCfdi') }}</small>
+            </label>
+            <div class="checkout__fila">
+              <label class="checkout__campo">
+                <span>Código postal fiscal</span>
+                <input
+                  id="campo-f_codigoPostal" v-model="factura.codigoPostal" type="text" inputmode="numeric" maxlength="5"
+                  :aria-invalid="!!factErr('codigoPostal')" @blur="tocados.f_codigoPostal = true"
+                >
+                <small v-if="factErr('codigoPostal')" class="checkout__error-campo">{{ factErr('codigoPostal') }}</small>
+              </label>
+              <label class="checkout__campo">
+                <span>Correo para la factura</span>
+                <input
+                  id="campo-f_correo" v-model="factura.correo" type="email"
+                  :aria-invalid="!!factErr('correo')" @blur="tocados.f_correo = true"
+                >
+                <small v-if="factErr('correo')" class="checkout__error-campo">{{ factErr('correo') }}</small>
+              </label>
+            </div>
+          </template>
         </fieldset>
 
         <div class="checkout__acciones">

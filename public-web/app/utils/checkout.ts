@@ -180,3 +180,68 @@ export function explicarErrorPedido(codigo: string | undefined, estado?: number)
       }
   }
 }
+
+// PUB-028: "Necesito factura".
+
+export interface DatosFactura {
+  rfc: string
+  razonSocial: string
+  regimenFiscal: string
+  usoCfdi: string
+  codigoPostal: string
+  correo: string
+}
+
+export interface OpcionSat {
+  clave: string
+  descripcion: string
+  fisica: boolean
+  moral: boolean
+}
+
+/** Mismo patrón que fn_crear_pedido: 3 letras + fecha + homoclave (moral) o 4 letras (física). */
+const RFC = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/
+const RFC_GENERICOS = ['XAXX010101000', 'XEXX010101000']
+
+export const normalizarRfc = (rfc: string) => rfc.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '')
+
+/** 12 caracteres = persona moral; 13 = física. Sin RFC válido no se sabe. */
+export function tipoPersonaDeRfc(rfc: string): 'fisica' | 'moral' | null {
+  const r = normalizarRfc(rfc)
+  if (!RFC.test(r)) return null
+  return r.length === 12 ? 'moral' : 'fisica'
+}
+
+/** Regímenes que aplican al tipo de persona del RFC (todos mientras no haya RFC válido). */
+export function filtrarPorPersona<T extends OpcionSat>(opciones: T[], tipo: 'fisica' | 'moral' | null): T[] {
+  if (!tipo) return opciones
+  return opciones.filter((o) => (tipo === 'moral' ? o.moral : o.fisica))
+}
+
+export function validarFactura(d: DatosFactura): Errores<DatosFactura> {
+  const e: Errores<DatosFactura> = {}
+  const rfc = normalizarRfc(d.rfc)
+  if (!rfc) e.rfc = 'Escribe el RFC.'
+  else if (RFC_GENERICOS.includes(rfc)) e.rfc = 'Ese es el RFC genérico; para facturar necesitamos el tuyo.'
+  else if (!RFC.test(rfc)) e.rfc = 'El RFC no es válido: 12 caracteres (empresa) o 13 (persona física).'
+  if (!d.razonSocial.trim()) e.razonSocial = 'Escribe el nombre o razón social como aparece en tu constancia.'
+  if (!d.regimenFiscal) e.regimenFiscal = 'Elige el régimen fiscal.'
+  if (!d.usoCfdi) e.usoCfdi = 'Elige el uso del CFDI.'
+  if (!/^\d{5}$/.test(d.codigoPostal.trim())) e.codigoPostal = 'El código postal fiscal tiene 5 dígitos.'
+  const correo = d.correo.trim()
+  if (!correo) e.correo = 'Escribe el correo donde recibirás la factura.'
+  else if (!CORREO.test(correo)) e.correo = 'Revisa el correo; por ejemplo, nombre@correo.com.'
+  return e
+}
+
+/** Datos fiscales tal como los recibe fn_crear_pedido (datosFactura). */
+export function facturaParaPedido(d: DatosFactura) {
+  return {
+    rfc: normalizarRfc(d.rfc),
+    razonSocial: d.razonSocial.trim().toUpperCase(),
+    regimenFiscal: d.regimenFiscal,
+    usoCfdi: d.usoCfdi,
+    codigoPostal: d.codigoPostal.trim(),
+    correo: d.correo.trim(),
+  }
+}
