@@ -199,6 +199,28 @@ Rutas de lectura en `server/api`, con la lógica en `server/utils/tienda.ts` y `
 - **Carrito (PUB-022).** Funciones puras en `app/utils/carrito.ts` (agregar suma si ya estaba, cambiar, quitar, vaciar) y `useCarrito()`, que guarda en `localStorage` (`sitio.carrito`) y actualiza el contador del encabezado. `plugins/carrito.client.ts` lo recupera al abrir el sitio. Si `localStorage` no está disponible, el carrito vive en memoria. El carrito pertenece a una sucursal: al cambiarla se vacía y se avisa, porque el disponible es otro.
 - **Menú de categorías (PUB-038).** `useMenuCategorias()` lee `/api/categories` y deja solo las de "Mostrar en el menú", en su orden. `BarraCategorias.vue` (escritorio) se desplaza dentro de sí misma y agrupa en "Más" a partir de la novena; en móvil van dentro del menú ☰. La activa lleva `aria-current="page"`. Si la ruta falla, el menú queda con Inicio y Productos, sin error visible.
 
+## Checkout y pedidos (PUB-026, PUB-027, PUB-029 a PUB-031)
+
+`/checkout` tiene tres pasos; las reglas viven en `app/utils/checkout.ts` y son solo ayuda: `fn_crear_pedido` vuelve a validar todo y calcula precios, envío y total.
+
+1. **Entrega.** Recoger en mostrador (dirección y horario de la sucursal, sin envío) o a domicilio: zona de `GET /api/delivery-zones` (vista `v_public_zona_entrega`), costo de envío y compra mínima; si no se alcanza, se dice cuánto falta.
+2. **Tus datos.** Nombre, teléfono a 10 dígitos, correo opcional y nota. A domicilio, dirección con CP → colonia (`GET /api/cp/{cp}`). Errores junto al campo y resumen arriba al continuar.
+3. **Pago.** Métodos activos según la entrega (efectivo en mostrador solo al recoger; efectivo a domicilio solo a domicilio), resumen con total, casilla obligatoria del aviso de privacidad y Turnstile. Sin las tres cosas el botón está deshabilitado y dice por qué.
+
+`POST /api/orders` (`server/utils/orden.ts`): revisa la forma del cuerpo, verifica Turnstile y llama a `fn_crear_pedido`. Nunca recibe precios ni totales. Responde `201 { folio, token, total, urlPago }`; al confirmar se vacía el carrito y se abre `/pedido/{token}`.
+
+| Estado | `data.code` | Qué ve el cliente |
+|---|---|---|
+| 400 | `pedido_invalido` | Revisa tus datos |
+| 403 | `turnstile_invalido` | Vuelve a intentarlo (se pide otra verificación) |
+| 409 | `stock_insuficiente`, `producto_no_disponible`, `cantidad_invalida`, `sucursal_inactiva` | Ir al carrito |
+| 409 | `minimo_no_alcanzado`, `zona_invalida` | Cambiar la entrega |
+| 409 | `datos_invalidos` | Revisar mis datos |
+| 409 | `tienda_cerrada`, `limite_pedidos`, `metodo_inactivo` | Mensaje y se queda en el paso de pago |
+| 503 | `bd_no_disponible` | Problema de conexión; el carrito sigue guardado |
+
+Ningún error borra lo capturado. Pendiente: "Necesito factura" (PUB-028) y la URL de pago con tarjeta (INT-002); mientras tanto `urlPago` es `null`.
+
 ## Contrato con la BD (QA-009)
 
 `server/contrato-bd.json` lista las columnas y tipos de cada vista pública y la firma de cada función pública. Lo comprueban dos pruebas:

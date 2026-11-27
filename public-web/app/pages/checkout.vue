@@ -2,6 +2,9 @@
 import {
   direccionParaPedido,
   evaluarEntrega,
+  explicarErrorPedido,
+  metodosParaEntrega,
+  textoVencimiento,
   NOMBRE_MAXIMO,
   NOTAS_MAXIMO,
   sinErrores,
@@ -19,7 +22,9 @@ import { formatearPrecio } from '../utils/catalogo'
 /**
  * PUB-026: paso 1, Entrega (recoger en mostrador o a domicilio con zona, costo y compra mínima).
  * PUB-027: paso 2, Datos de contacto y, solo a domicilio, dirección con CP → colonia.
- * Los pasos de pago y confirmación llegan con PUB-028/PUB-029. Todo se vuelve a validar en la BD.
+ * PUB-029: paso 3, Pago y confirmación con aviso de privacidad y Turnstile.
+ * PUB-031: los errores de POST /api/orders se explican y llevan al paso que hay que corregir.
+ * Todo se vuelve a validar en la BD. "Necesito factura" llega con PUB-028.
  */
 useHead({ title: 'Confirmar pedido' })
 
@@ -31,12 +36,14 @@ interface SucursalCheckout {
   telefono?: string | null
 }
 
-const { carrito, subtotal } = useCarrito()
+const { carrito, subtotal, vaciar } = useCarrito()
 const sucursal = useSucursal()
 const { data: tienda } = useTienda()
 const cerrada = computed(() => tienda.value?.abierta === false)
 
 const paso = ref<1 | 2 | 3>(1)
+// Al cambiar de paso, el cliente empieza a leer desde arriba.
+watch(paso, () => window.scrollTo({ top: 0 }))
 const tipo = ref<TipoEntrega | null>(null)
 const zonaId = ref<string>('')
 const zonas = ref<ZonaEntrega[]>([])
@@ -126,18 +133,70 @@ function continuarDatos() {
   if (sinErrores(erroresContacto.value) && sinErrores(erroresDireccion.value)) paso.value = 3
 }
 
-/** Lo que el paso de confirmación enviará a POST /api/orders (PUB-029/PUB-030). */
-const borrador = computed(() => ({
+// Paso 3: Pago y confirmación (PUB-029)
+const { public: { turnstileSiteKey } } = useRuntimeConfig()
+const metodos = computed(() => metodosParaEntrega(tienda.value?.metodosPago ?? [], tipo.value))
+const metodo = ref('')
+const metodoElegido = computed(() => metodos.value.find((m) => m.clave === metodo.value) ?? null)
+const aceptaPrivacidad = ref(false)
+const tokenTurnstile = ref('')
+const turnstileKey = ref(0)
+const enviando = ref(false)
+const errorPedido = ref<{ mensaje: string; accion: string } | null>(null)
+
+watch(metodos, (lista) => {
+  if (!lista.some((m) => m.clave === metodo.value)) metodo.value = lista.length === 1 ? lista[0]!.clave : ''
+}, { immediate: true })
+
+const motivoBloqueo = computed(() => {
+  if (!metodo.value) return 'Elige un método de pago.'
+  if (!aceptaPrivacidad.value) return 'Para confirmar, acepta el aviso de privacidad.'
+  if (!tokenTurnstile.value) return 'Espera a que termine la verificación de seguridad.'
+  return null
+})
+
+/** Lo que se envía a POST /api/orders: sin precios ni totales; los calcula la BD. */
+const pedido = computed(() => ({
   sucursal: carrito.value.sucursalId,
   entrega: tipo.value,
   zona: tipo.value === 'domicilio' ? zonaId.value : null,
+  metodo: metodo.value,
   nombre: contacto.nombre.trim(),
   telefono: soloDigitos(contacto.telefono),
   correo: contacto.correo.trim() || null,
   notas: contacto.notas.trim() || null,
   direccion: tipo.value === 'domicilio' ? direccionParaPedido(direccion) : null,
+  factura: false,
+  lineas: carrito.value.lineas.map((l) => ({ slug: l.slug, cantidad: l.cantidad })),
+  turnstile: tokenTurnstile.value,
 }))
-defineExpose({ borrador })
+
+async function confirmar() {
+  if (motivoBloqueo.value || enviando.value) return
+  enviando.value = true
+  errorPedido.value = null
+  try {
+    const r = await $fetch<{ token: string; urlPago: string | null }>('/api/orders', { method: 'POST', body: pedido.value })
+    vaciar()
+    if (r.urlPago) await navigateTo(r.urlPago, { external: true })
+    else await navigateTo(`/pedido/${r.token}`)
+  } catch (e) {
+    const err = e as { statusCode?: number; data?: { data?: { code?: string } } }
+    errorPedido.value = explicarErrorPedido(err.data?.data?.code, err.statusCode)
+    // Cada token de Turnstile sirve una sola vez: se vuelve a pedir.
+    tokenTurnstile.value = ''
+    turnstileKey.value++
+  } finally {
+    enviando.value = false
+  }
+}
+
+function irA(accion: string) {
+  errorPedido.value = null
+  if (accion === 'carrito') navigateTo('/carrito')
+  else if (accion === 'entrega') paso.value = 1
+  else if (accion === 'datos') paso.value = 2
+}
 
 onMounted(() => sucursal.cargar())
 </script>
@@ -333,11 +392,73 @@ onMounted(() => sucursal.cargar())
         </div>
       </form>
 
-      <!-- Paso 3 y 4: Pago y Confirmación llegan con PUB-028/PUB-029 -->
-      <div v-else class="checkout__paso" data-testid="paso-pago">
-        <p>Muy pronto podrás elegir el método de pago y confirmar tu pedido desde aquí. Tus datos quedan capturados.</p>
-        <button type="button" class="checkout__enlace" @click="paso = 2">Volver a tus datos</button>
-      </div>
+      <!-- Paso 3: Pago y confirmación (PUB-029) -->
+      <form v-else class="checkout__paso" novalidate data-testid="paso-pago" @submit.prevent="confirmar">
+        <fieldset class="checkout__opciones">
+          <legend>¿Cómo quieres pagar?</legend>
+          <p v-if="!metodos.length">No hay métodos de pago disponibles para esta forma de entrega.</p>
+          <label
+            v-for="m in metodos" :key="m.clave" class="checkout__opcion"
+            :class="{ 'checkout__opcion--activa': metodo === m.clave }"
+          >
+            <input v-model="metodo" type="radio" name="metodo" :value="m.clave" :data-testid="`metodo-${m.clave}`">
+            <span class="checkout__opcion-titulo">{{ m.nombre }}</span>
+            <span v-if="textoVencimiento(m.vencimientoMinutos)" class="checkout__opcion-detalle">
+              {{ textoVencimiento(m.vencimientoMinutos) }}
+            </span>
+          </label>
+        </fieldset>
+
+        <div class="checkout__detalle" data-testid="resumen-pedido">
+          <p><strong>{{ tipo === 'domicilio' ? `Entrega a domicilio — ${zona?.nombre ?? ''}` : `Recoger en ${sucursalActual?.nombre ?? 'mostrador'}` }}</strong></p>
+          <p>{{ contacto.nombre }} · {{ soloDigitos(contacto.telefono) }}</p>
+          <ul class="checkout__lineas">
+            <li v-for="l in carrito.lineas" :key="l.slug">
+              {{ l.cantidad }} {{ l.unidad.abreviatura }} · {{ l.nombre }} — {{ formatearPrecio(l.precio * l.cantidad) }}
+            </li>
+          </ul>
+        </div>
+        <dl class="checkout__resumen">
+          <dt>Subtotal</dt><dd>{{ formatearPrecio(subtotal) }}</dd>
+          <dt>Envío</dt><dd>{{ formatearPrecio(entrega.envio) }}</dd>
+          <dt>Total</dt><dd data-testid="total"><strong>{{ formatearPrecio(total) }}</strong></dd>
+        </dl>
+        <p class="checkout__nota">El total final lo confirma la tienda al registrar tu pedido con los precios vigentes.</p>
+        <p v-if="metodoElegido?.clave === 'tarjeta'" class="checkout__nota">
+          Después de confirmar podrás pagar con tarjeta desde la página de tu pedido.
+        </p>
+
+        <label class="checkout__casilla">
+          <input v-model="aceptaPrivacidad" type="checkbox" data-testid="privacidad">
+          <span>He leído y acepto el <NuxtLink to="/aviso-de-privacidad" target="_blank">aviso de privacidad</NuxtLink>.</span>
+        </label>
+
+        <ClientOnly>
+          <TurnstileWidget
+            v-if="turnstileSiteKey" :key="turnstileKey" :site-key="turnstileSiteKey"
+            @token="(t: string) => (tokenTurnstile = t)" @expirado="tokenTurnstile = ''"
+          />
+          <p v-else class="checkout__error" role="alert">La verificación de seguridad no está configurada.</p>
+        </ClientOnly>
+
+        <div v-if="errorPedido" class="checkout__error" role="alert" data-testid="error-pedido">
+          <p>{{ errorPedido.mensaje }}</p>
+          <button v-if="errorPedido.accion === 'carrito'" type="button" class="checkout__enlace" @click="irA('carrito')">Ir al carrito</button>
+          <button v-else-if="errorPedido.accion === 'entrega'" type="button" class="checkout__enlace" @click="irA('entrega')">Cambiar la entrega</button>
+          <button v-else-if="errorPedido.accion === 'datos'" type="button" class="checkout__enlace" @click="irA('datos')">Revisar mis datos</button>
+        </div>
+
+        <p v-if="motivoBloqueo" id="motivo-bloqueo" class="checkout__nota" data-testid="motivo-bloqueo">{{ motivoBloqueo }}</p>
+        <div class="checkout__acciones">
+          <button type="button" class="checkout__enlace" @click="paso = 2">Volver a tus datos</button>
+          <button
+            type="submit" class="checkout__continuar" :disabled="!!motivoBloqueo || enviando"
+            :aria-describedby="motivoBloqueo ? 'motivo-bloqueo' : undefined" data-testid="confirmar"
+          >
+            {{ enviando ? 'Enviando…' : 'Confirmar pedido' }}
+          </button>
+        </div>
+      </form>
     </template>
   </section>
 </template>
@@ -404,6 +525,7 @@ legend {
 .checkout__campo {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
 }
 .checkout__campo input,
 .checkout__campo select,
@@ -413,6 +535,8 @@ legend {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font: inherit;
+  width: 100%;
+  box-sizing: border-box;
 }
 .checkout__campo textarea {
   padding-block: var(--space-2);
@@ -465,6 +589,19 @@ legend {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+.checkout__continuar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.checkout__casilla {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.checkout__lineas {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
 }
 .checkout__enlace {
   min-height: var(--size-touch);
