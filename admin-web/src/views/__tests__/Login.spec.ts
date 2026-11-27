@@ -10,6 +10,18 @@ import { reglaContrasena } from '@/auth/contrasena'
 import { primeVueOptions } from '@/plugins/primevue'
 import { crearRouter } from '@/router'
 
+// jsdom no trae matchMedia; lo usa el Select de PrimeVue (p. ej. en la lista de pedidos, ADM-030).
+window.matchMedia ??= ((query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia
+
 const apiMock = vi.fn<(...args: unknown[]) => Promise<unknown>>()
 vi.mock('@/api/http', async (original) => ({
   ...(await original<typeof import('@/api/http')>()),
