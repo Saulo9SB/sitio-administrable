@@ -252,6 +252,45 @@ public static class SqlRoles
     public const string DropVistaCodigoPostal = "DROP VIEW v_public_codigo_postal;";
 
     /// <summary>
+    /// PUB-026: zonas de entrega activas de cada sucursal pública, con costo y compra mínima, para el
+    /// paso Entrega del checkout. fn_crear_pedido vuelve a validar la zona contra la sucursal.
+    /// </summary>
+    public const string CreateVistaZonaEntrega =
+        $$"""
+        CREATE VIEW v_public_zona_entrega AS
+        SELECT z.id, z.sucursal_id, z.nombre, z.costo, z.minimo_compra
+          FROM zona_entrega z
+          JOIN v_public_sucursal s ON s.id = z.sucursal_id
+         WHERE z.activa;
+
+        REVOKE ALL ON v_public_zona_entrega FROM {{AdminApi}};
+        GRANT SELECT ON v_public_zona_entrega TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaZonaEntrega = "DROP VIEW v_public_zona_entrega;";
+
+    /// <summary>
+    /// PUB-028: catálogos del SAT para "Necesito factura": regímenes con el tipo de persona al que
+    /// aplican y los usos de CFDI que admite cada uno. Son catálogos públicos, sin datos personales.
+    /// </summary>
+    public const string CreateVistasSatPublicas =
+        $$"""
+        CREATE VIEW v_public_regimen_fiscal AS
+        SELECT r.clave, r.descripcion, r.aplica_fisica, r.aplica_moral,
+               coalesce((SELECT jsonb_agg(x.uso_cfdi_clave ORDER BY x.uso_cfdi_clave)
+                           FROM sat_regimen_fiscal_uso_cfdi x WHERE x.regimen_fiscal_clave = r.clave), '[]'::jsonb) AS usos
+          FROM sat_regimen_fiscal r;
+
+        CREATE VIEW v_public_uso_cfdi AS
+        SELECT u.clave, u.descripcion, u.aplica_fisica, u.aplica_moral FROM sat_uso_cfdi u;
+
+        REVOKE ALL ON v_public_regimen_fiscal, v_public_uso_cfdi FROM {{AdminApi}};
+        GRANT SELECT ON v_public_regimen_fiscal, v_public_uso_cfdi TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistasSatPublicas = "DROP VIEW v_public_uso_cfdi; DROP VIEW v_public_regimen_fiscal;";
+
+    /// <summary>
     /// DB-042: datos para volver a pagar con tarjeta (nueva preferencia de Mercado Pago) a partir
     /// del token público. Solo si el pago sigue pendiente y no ha vencido; si no, la excepción
     /// <c>pedido_no_reintentable</c>. SECURITY DEFINER: el sitio no lee la tabla pedido.

@@ -140,6 +140,20 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 
 `/zonas-entrega` (permiso `configuracion.ver`; editar pide `configuracion.editar`) lista por sucursal las zonas de `GET /api/admin/delivery-zones` (API-049): códigos postales, costo de envío ("Gratis" si es 0), compra mínima y si está activa. El formulario captura los códigos postales uno por renglón o separados por coma: `37000` cubre todo el CP y `37000 Centro` solo esa colonia (`components/zonas/cps.ts`). Un CP que no tiene 5 dígitos se marca junto al campo antes de enviar; los errores del servidor (p. ej. CP que no está en el catálogo) también aparecen ahí. El checkout de la tienda usa estas zonas (PUB-026).
 
+## Pedidos (ADM-030 a ADM-032, ADM-034, ADM-035)
+
+`/pedidos` lista los pedidos de `GET /api/admin/orders` (API-050), del más reciente al más antiguo, paginados en el servidor. Cada renglón muestra folio y fecha, cliente con teléfono (y la etiqueta "Factura" si la pidió), tipo de entrega y método, y **dos badges separados**: estado de pago y estado de entrega, siempre con icono y texto (`components/comunes/estados.ts`).
+
+Filtros (RF-O02): búsqueda por folio, teléfono o nombre; estado de pago; estado de entrega; recoger/domicilio; método de pago; rango de fechas. Viven en la URL (`components/pedidos/filtros.ts`): se pueden compartir, recargar o volver con "Atrás", y cambiar un filtro regresa a la página 1. Valores desconocidos en la URL se ignoran. Sin resultados se muestra un estado vacío con "Limpiar filtros". La sucursal la limita el servidor (SEC-009).
+
+**Actualización en vivo** (ADM-031, `components/pedidos/polling.ts`): con la pestaña visible se consulta `GET /api/admin/orders/changes` (API-051) cada 30 s. Un pedido nuevo o recién pagado recarga la lista y el resumen, se resalta 15 s y aparece el aviso "Hay N pedidos nuevos o pagados"; el sonido (dos tonos con Web Audio) lo activa cada persona y se recuerda en el navegador. Si la red falla, la revisión sigue con espera creciente (60 s, 120 s… hasta 5 min); al volver a la pestaña se revisa de inmediato.
+
+Al hacer clic en un renglón o en el folio se abre el **detalle** en un panel lateral (ADM-032, `GET /api/admin/orders/{id}`, API-052): cliente, entrega y dirección, nota, estado del inventario, productos y totales, datos de factura (con aviso si difieren del cliente del catálogo), pagos e historial. El pedido abierto queda en la URL (`?pedido=id`) sin recargar la lista; un 404 dice "Pedido no encontrado o de otra sucursal".
+
+En el detalle (ADM-034): **Llamar** (`tel:+52…`), **WhatsApp** (`wa.me` con el folio en el mensaje) e **Imprimir nota**. La nota solo existe en la impresión (CSS `@media print`): folio, cliente, entrega, dirección, productos y total, sin anchos fijos, por lo que cabe en hoja carta y en ticket de 80 mm (revisado en PDF de ambos tamaños, una página).
+
+Arriba de la lista, el **resumen del día** (ADM-035, `GET /api/admin/orders/summary`, API-059): pedidos (y cancelados), total y cobrado, pendientes de pago, por entregar y total por método. La fecha se elige con un calendario (hoy en hora del Centro de México por omisión); un día sin pedidos muestra ceros y una falla de la API solo avisa, sin bloquear la lista.
+
 ## Pruebas de interfaz (Playwright)
 
 ```bash

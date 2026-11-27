@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Sql } from '../../server/utils/db'
+import { catalogosFiscales } from '../../server/utils/sat'
 import { categorias, sucursales, tienda, zonasEntrega } from '../../server/utils/tienda'
 
 /** `sql` falso que responde, en orden, las filas de cada consulta. */
@@ -44,9 +45,33 @@ describe('rutas de lectura de la tienda (PUB-013)', () => {
     await expect(zonasEntrega(sqlCon([{ id: 'x' }]).sql, '0193f7a2-0000-7000-8000-000000000001')).resolves.toEqual([])
   })
 
+  it('zonas con costo y compra mínima como números (PUB-026)', async () => {
+    const { sql } = sqlCon([{ id: 'x' }], [{ id: 'z1', nombre: 'Centro', costo: '45.00', minimo_compra: '300.00' }])
+    await expect(zonasEntrega(sql, '0193f7a2-0000-7000-8000-000000000001')).resolves.toEqual([
+      { id: 'z1', nombre: 'Centro', costo: 45, minimoCompra: 300 },
+    ])
+  })
+
   it('con la BD caída responde 503 sin detalles internos', async () => {
     const error = await sucursales(caido).catch((e) => e)
     expect(error.statusCode).toBe(503)
     expect(JSON.stringify(error.data)).not.toContain('ECONNREFUSED')
+  })
+})
+
+describe('GET /api/sat/fiscal (PUB-028)', () => {
+  it('junta regímenes con sus usos y los usos de CFDI', async () => {
+    const { sql } = sqlCon(
+      [{ clave: '612', descripcion: 'Actividades Empresariales', aplica_fisica: true, aplica_moral: false, usos: ['G03'] }],
+      [{ clave: 'G03', descripcion: 'Gastos en general', aplica_fisica: true, aplica_moral: true }],
+    )
+    expect(await catalogosFiscales(sql)).toEqual({
+      regimenes: [{ clave: '612', descripcion: 'Actividades Empresariales', fisica: true, moral: false, usos: ['G03'] }],
+      usos: [{ clave: 'G03', descripcion: 'Gastos en general', fisica: true, moral: true }],
+    })
+  })
+
+  it('con la BD caída responde 503', async () => {
+    await expect(catalogosFiscales(caido)).rejects.toMatchObject({ statusCode: 503 })
   })
 })

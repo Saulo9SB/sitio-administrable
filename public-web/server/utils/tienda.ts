@@ -83,16 +83,25 @@ export const tienda = (sql: Sql) =>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export interface ZonaEntregaPublica {
+  id: string
+  nombre: string
+  costo: number
+  minimoCompra: number
+}
+
 /**
- * Zonas de entrega de una sucursal activa. Sucursal desconocida o inactiva → 404. Las zonas se
- * capturan en una tarea posterior (tabla de zonas); mientras no exista, la lista es vacía.
+ * Zonas de entrega activas de una sucursal activa (PUB-026), de v_public_zona_entrega.
+ * Sucursal desconocida o inactiva → 404.
  */
 export const zonasEntrega = (sql: Sql, sucursal: string | undefined) =>
-  consultar(async () => {
+  consultar(async (): Promise<ZonaEntregaPublica[]> => {
     if (!sucursal || !UUID.test(sucursal)) {
       throw createError({ statusCode: 404, statusMessage: 'Sucursal no encontrada' })
     }
     const [existe] = await sql<{ id: string }[]>`SELECT id FROM v_public_sucursal WHERE id = ${sucursal}`
     if (!existe) throw createError({ statusCode: 404, statusMessage: 'Sucursal no encontrada' })
-    return [] as { nombre: string; costo: number; minimoCompra: number }[]
+    const filas = await sql<{ id: string; nombre: string; costo: string; minimo_compra: string }[]>`
+      SELECT id, nombre, costo, minimo_compra FROM v_public_zona_entrega WHERE sucursal_id = ${sucursal} ORDER BY nombre`
+    return filas.map((z) => ({ id: z.id, nombre: z.nombre, costo: Number(z.costo), minimoCompra: Number(z.minimo_compra) }))
   })

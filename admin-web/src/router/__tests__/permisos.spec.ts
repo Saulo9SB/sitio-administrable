@@ -10,6 +10,18 @@ import { primeVueOptions } from '@/plugins/primevue'
 import { crearRouter } from '@/router'
 import { useSessionStore } from '@/stores/session'
 
+// jsdom no trae matchMedia; lo usa el Select de PrimeVue (p. ej. en la lista de pedidos, ADM-030).
+window.matchMedia ??= ((query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia
+
 async function montarEn(path: string) {
   const router = crearRouter(createMemoryHistory())
   const wrapper = mount(App, {
