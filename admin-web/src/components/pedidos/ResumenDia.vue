@@ -105,7 +105,9 @@ const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MX
     <ul v-if="resumen.porMetodo.length" class="resumen-dia__metodos" data-testid="por-metodo">
       <li v-for="m in resumen.porMetodo" :key="m.metodo">
         {{ ETIQUETA_METODO[m.metodo] ?? m.metodo }}: <strong>{{ moneda.format(m.total) }}</strong>
-        <span class="texto-secundario"> · {{ m.pedidos }} {{ m.pedidos === 1 ? 'pedido' : 'pedidos' }}</span>
+        <span class="texto-secundario">
+          · {{ m.pedidos }} {{ m.pedidos === 1 ? 'pedido' : 'pedidos' }}</span
+        >
       </li>
     </ul>
   </section>
