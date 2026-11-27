@@ -106,3 +106,7 @@ export function aParametros(f: FiltrosPedidos): URLSearchParams {
 
 export const hayFiltros = (f: FiltrosPedidos) =>
   Object.keys(aQuery({ ...f, pagina: 1, tamano: 25 })).length > 0
+
+/** Hoy en la hora del negocio (Centro de México), como AAAA-MM-DD (ADM-035). */
+export const hoyNegocio = (ahora = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(ahora)

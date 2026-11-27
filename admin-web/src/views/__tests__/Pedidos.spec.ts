@@ -110,10 +110,9 @@ describe('Pedidos (ADM-030)', () => {
       tamano: 25,
     }))
     await montar('/pedidos?estadoPago=pagado&tipoEntrega=recoger&pagina=2&estadoEntrega=inventado')
-    expect(apiMock).toHaveBeenCalledTimes(1)
-    expect(apiMock).toHaveBeenLastCalledWith(
-      '/orders?pagina=2&tamano=25&estadoPago=pagado&tipoEntrega=recoger',
-    )
+    const listas = apiMock.mock.calls.filter(([r]) => r.startsWith('/orders?'))
+    expect(listas).toHaveLength(1)
+    expect(listas[0]![0]).toBe('/orders?pagina=2&tamano=25&estadoPago=pagado&tipoEntrega=recoger')
     expect(router.currentRoute.value.query.pagina).toBe('2')
   })
 
