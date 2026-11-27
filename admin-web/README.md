@@ -136,11 +136,13 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
-## Pedidos: lista (ADM-030)
+## Pedidos: lista y resumen del día (ADM-030, ADM-035)
 
 `/pedidos` lista los pedidos de `GET /api/admin/orders` (API-050), del más reciente al más antiguo, paginados en el servidor. Cada renglón muestra folio y fecha, cliente con teléfono (y la etiqueta "Factura" si la pidió), tipo de entrega y método, y **dos badges separados**: estado de pago y estado de entrega, siempre con icono y texto (`components/comunes/estados.ts`).
 
 Filtros (RF-O02): búsqueda por folio, teléfono o nombre; estado de pago; estado de entrega; recoger/domicilio; método de pago; rango de fechas. Viven en la URL (`components/pedidos/filtros.ts`): se pueden compartir, recargar o volver con "Atrás", y cambiar un filtro regresa a la página 1. Valores desconocidos en la URL se ignoran. Sin resultados se muestra un estado vacío con "Limpiar filtros". La sucursal la limita el servidor (SEC-009).
+
+Arriba de la lista, el **resumen del día** (ADM-035, `GET /api/admin/orders/summary`, API-059): pedidos (y cancelados), total y cobrado, pendientes de pago, por entregar y total por método. La fecha se elige con un calendario (hoy en hora del Centro de México por omisión); un día sin pedidos muestra ceros y una falla de la API solo avisa, sin bloquear la lista.
 
 ## Pruebas de interfaz (Playwright)
 

@@ -15,6 +15,7 @@ import { useErroresFormulario } from '@/api/formulario'
 import EstadoBadge from '@/components/comunes/EstadoBadge.vue'
 import EstadoVacio from '@/components/comunes/EstadoVacio.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
+import ResumenDia from '@/components/pedidos/ResumenDia.vue'
 import { estadoDe } from '@/components/comunes/estados'
 import {
   aParametros,
@@ -149,6 +150,8 @@ const telefono = (t: string) =>
         </p>
       </div>
     </header>
+
+    <ResumenDia />
 
     <ResumenErrores
       :errores="[]"
