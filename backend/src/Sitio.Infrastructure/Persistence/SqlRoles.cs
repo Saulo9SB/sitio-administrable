@@ -252,6 +252,24 @@ public static class SqlRoles
     public const string DropVistaCodigoPostal = "DROP VIEW v_public_codigo_postal;";
 
     /// <summary>
+    /// PUB-026: zonas de entrega activas de cada sucursal pública, con costo y compra mínima, para el
+    /// paso Entrega del checkout. fn_crear_pedido vuelve a validar la zona contra la sucursal.
+    /// </summary>
+    public const string CreateVistaZonaEntrega =
+        $$"""
+        CREATE VIEW v_public_zona_entrega AS
+        SELECT z.id, z.sucursal_id, z.nombre, z.costo, z.minimo_compra
+          FROM zona_entrega z
+          JOIN v_public_sucursal s ON s.id = z.sucursal_id
+         WHERE z.activa;
+
+        REVOKE ALL ON v_public_zona_entrega FROM {{AdminApi}};
+        GRANT SELECT ON v_public_zona_entrega TO {{AdminApi}}, {{Public}};
+        """;
+
+    public const string DropVistaZonaEntrega = "DROP VIEW v_public_zona_entrega;";
+
+    /// <summary>
     /// DB-042: datos para volver a pagar con tarjeta (nueva preferencia de Mercado Pago) a partir
     /// del token público. Solo si el pago sigue pendiente y no ha vencido; si no, la excepción
     /// <c>pedido_no_reintentable</c>. SECURITY DEFINER: el sitio no lee la tabla pedido.

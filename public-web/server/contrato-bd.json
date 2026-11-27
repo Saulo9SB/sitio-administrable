@@ -68,6 +68,13 @@
       "nombre": "character varying",
       "vencimiento_minutos": "integer"
     },
+    "v_public_zona_entrega": {
+      "id": "uuid",
+      "costo": "numeric",
+      "nombre": "character varying",
+      "sucursal_id": "uuid",
+      "minimo_compra": "numeric"
+    },
     "v_public_codigo_postal": {
       "cp": "character",
       "ciudad": "character varying",

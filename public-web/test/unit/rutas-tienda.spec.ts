@@ -44,6 +44,13 @@ describe('rutas de lectura de la tienda (PUB-013)', () => {
     await expect(zonasEntrega(sqlCon([{ id: 'x' }]).sql, '0193f7a2-0000-7000-8000-000000000001')).resolves.toEqual([])
   })
 
+  it('zonas con costo y compra mínima como números (PUB-026)', async () => {
+    const { sql } = sqlCon([{ id: 'x' }], [{ id: 'z1', nombre: 'Centro', costo: '45.00', minimo_compra: '300.00' }])
+    await expect(zonasEntrega(sql, '0193f7a2-0000-7000-8000-000000000001')).resolves.toEqual([
+      { id: 'z1', nombre: 'Centro', costo: 45, minimoCompra: 300 },
+    ])
+  })
+
   it('con la BD caída responde 503 sin detalles internos', async () => {
     const error = await sucursales(caido).catch((e) => e)
     expect(error.statusCode).toBe(503)
