@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
-import DataTable, { type DataTablePageEvent } from 'primevue/datatable'
+import DataTable, { type DataTablePageEvent, type DataTableRowClickEvent } from 'primevue/datatable'
+import Drawer from 'primevue/drawer'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
@@ -16,6 +17,7 @@ import EstadoBadge from '@/components/comunes/EstadoBadge.vue'
 import EstadoVacio from '@/components/comunes/EstadoVacio.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
 import ResumenDia from '@/components/pedidos/ResumenDia.vue'
+import DetallePedido from '@/components/pedidos/DetallePedido.vue'
 import { estadoDe } from '@/components/comunes/estados'
 import {
   aParametros,
@@ -91,11 +93,33 @@ async function cargar() {
   }
 }
 
+// Solo los filtros recargan la lista; abrir o cerrar el detalle (?pedido=) no.
 watch(
-  () => route.query,
+  () => aParametros(filtros.value).toString(),
   () => void cargar(),
-  { immediate: true, deep: true },
+  { immediate: true },
 )
+
+// ADM-032: el pedido abierto también vive en la URL (?pedido=id) para poder compartirlo.
+const pedidoAbierto = computed(() => {
+  const v = route.query.pedido
+  return typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null
+})
+const panel = computed({
+  get: () => pedidoAbierto.value !== null,
+  set: (abierto: boolean) => {
+    if (!abierto) cerrarDetalle()
+  },
+})
+function abrirDetalle(e: Pick<DataTableRowClickEvent, 'data'>) {
+  const p = e.data as PedidoResumen
+  void router.replace({ query: { ...route.query, pedido: p.id } })
+}
+function cerrarDetalle() {
+  const resto = { ...route.query }
+  delete resto.pedido
+  void router.replace({ query: resto })
+}
 watch(
   () => filtros.value.q,
   (v) => {
@@ -259,11 +283,22 @@ const telefono = (t: string) =>
       :rows-per-page-options="[25, 50, 100]"
       :loading="cargando"
       data-testid="tabla-pedidos"
+      row-hover
+      :row-class="() => 'pedidos__fila'"
       @page="cambiarPagina"
+      @row-click="abrirDetalle"
     >
       <Column header="Folio">
         <template #body="{ data }">
-          <strong class="pedidos__folio">{{ data.folio }}</strong>
+          <button
+            type="button"
+            class="pedidos__folio"
+            :aria-label="`Ver pedido ${data.folio}`"
+            :data-testid="`ver-${data.id}`"
+            @click.stop="abrirDetalle({ data })"
+          >
+            {{ data.folio }}
+          </button>
           <div class="texto-secundario">{{ fechaHora.format(new Date(data.createdAt)) }}</div>
         </template>
       </Column>
@@ -301,6 +336,16 @@ const telefono = (t: string) =>
         <template #body="{ data }">{{ moneda.format(data.total) }}</template>
       </Column>
     </DataTable>
+
+    <Drawer
+      v-model:visible="panel"
+      position="right"
+      header="Detalle del pedido"
+      class="pedidos__panel"
+      data-testid="panel-pedido"
+    >
+      <DetallePedido v-if="pedidoAbierto" :id="pedidoAbierto" />
+    </Drawer>
   </section>
 </template>
 
@@ -331,7 +376,21 @@ const telefono = (t: string) =>
   font: inherit;
 }
 .pedidos__folio {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--p-primary-color, inherit);
+  font: inherit;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  cursor: pointer;
+}
+:deep(.pedidos__fila) {
+  cursor: pointer;
+}
+:global(.pedidos__panel.p-drawer) {
+  width: min(36rem, 100vw);
 }
 .pedidos__factura {
   display: flex;

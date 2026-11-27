@@ -150,4 +150,13 @@ describe('Pedidos (ADM-030)', () => {
     const wrapper = await montar()
     expect(wrapper.text()).toContain('Todavía no hay pedidos')
   })
+
+  it('el folio abre el detalle y lo guarda en la URL sin recargar la lista (ADM-032)', async () => {
+    const wrapper = await montar('/pedidos?estadoPago=pendiente')
+    const listasAntes = apiMock.mock.calls.filter(([r]) => r.startsWith('/orders?')).length
+    await wrapper.get('[data-testid="ver-p1"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ estadoPago: 'pendiente', pedido: 'p1' })
+    expect(apiMock.mock.calls.filter(([r]) => r.startsWith('/orders?'))).toHaveLength(listasAntes)
+  })
 })
