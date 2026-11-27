@@ -136,11 +136,13 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
-## Pedidos: lista, detalle, nota y resumen del día (ADM-030, ADM-032, ADM-034, ADM-035)
+## Pedidos (ADM-030 a ADM-032, ADM-034, ADM-035)
 
 `/pedidos` lista los pedidos de `GET /api/admin/orders` (API-050), del más reciente al más antiguo, paginados en el servidor. Cada renglón muestra folio y fecha, cliente con teléfono (y la etiqueta "Factura" si la pidió), tipo de entrega y método, y **dos badges separados**: estado de pago y estado de entrega, siempre con icono y texto (`components/comunes/estados.ts`).
 
 Filtros (RF-O02): búsqueda por folio, teléfono o nombre; estado de pago; estado de entrega; recoger/domicilio; método de pago; rango de fechas. Viven en la URL (`components/pedidos/filtros.ts`): se pueden compartir, recargar o volver con "Atrás", y cambiar un filtro regresa a la página 1. Valores desconocidos en la URL se ignoran. Sin resultados se muestra un estado vacío con "Limpiar filtros". La sucursal la limita el servidor (SEC-009).
+
+**Actualización en vivo** (ADM-031, `components/pedidos/polling.ts`): con la pestaña visible se consulta `GET /api/admin/orders/changes` (API-051) cada 30 s. Un pedido nuevo o recién pagado recarga la lista y el resumen, se resalta 15 s y aparece el aviso "Hay N pedidos nuevos o pagados"; el sonido (dos tonos con Web Audio) lo activa cada persona y se recuerda en el navegador. Si la red falla, la revisión sigue con espera creciente (60 s, 120 s… hasta 5 min); al volver a la pestaña se revisa de inmediato.
 
 Al hacer clic en un renglón o en el folio se abre el **detalle** en un panel lateral (ADM-032, `GET /api/admin/orders/{id}`, API-052): cliente, entrega y dirección, nota, estado del inventario, productos y totales, datos de factura (con aviso si difieren del cliente del catálogo), pagos e historial. El pedido abierto queda en la URL (`?pedido=id`) sin recargar la lista; un 404 dice "Pedido no encontrado o de otra sucursal".
 
