@@ -105,7 +105,7 @@ export function direccionParaPedido(d: Direccion) {
     calle: d.calle.trim(),
     numero: d.numero.trim(),
     interior: d.interior.trim() || null,
-    codigoPostal: d.codigoPostal.trim(),
+    cp: d.codigoPostal.trim(),
     colonia: d.colonia.trim(),
     municipio: d.municipio.trim(),
     estado: d.estado.trim(),
