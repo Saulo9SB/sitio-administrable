@@ -33,6 +33,7 @@ const VISTAS: Record<string, () => Promise<unknown>> = {
   marcas: () => import('../views/MarcasView.vue'), // ADM-042
   'unidades-medida': () => import('../views/UnidadesMedidaView.vue'), // ADM-019
   clientes: () => import('../views/ClientesView.vue'), // ADM-036
+  'zonas-entrega': () => import('../views/ZonasEntregaView.vue'), // ADM-029
   pedidos: () => import('../views/PedidosView.vue'), // ADM-030
   productos: () => import('../views/ProductosView.vue'), // ADM-022 (la lista llega con ADM-021)
   usuarios: () => import('../views/UsuariosView.vue'), // ADM-007
