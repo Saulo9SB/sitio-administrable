@@ -9,6 +9,7 @@ secrets.json
 appsettings.*.local.json
 *.local
 .dev.vars
+caddy-local-root.crt
 
 # ---- .NET ----
 bin/

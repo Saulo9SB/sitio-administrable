@@ -1,0 +1,44 @@
+# Git e historial
+.git
+.github
+
+# Entornos y secretos (nunca entran a las imágenes)
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+secrets.json
+appsettings.*.local.json
+.dev.vars
+
+# Node / Nuxt / Vite
+**/node_modules
+**/dist
+**/.output
+**/.nuxt
+**/.nitro
+**/.cache
+**/.wrangler
+**/*.tsbuildinfo
+
+# .NET
+**/bin
+**/obj
+**/TestResults
+**/*.trx
+
+# Datos y artefactos generados en local
+db/data
+**/.almacenamiento
+**/coverage
+**/playwright-report
+**/test-results
+**/logs
+*.log
+
+# Documentación del repositorio (no necesaria para compilar)
+docs
+task
+analisis
+*.md
