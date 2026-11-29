@@ -72,6 +72,10 @@ npm run dev                                      # http://localhost:3000
 
 Antes de un PR, en cada frontend: `npm run lint`, `npm run typecheck`, `npm test` y `npm run build`. Detalles en [admin-web](admin-web/README.md), [public-web](public-web/README.md) y [backend](backend/README.md) (incluye el CI).
 
+## Docker (stack local)
+
+Para levantar BD, API, admin, sitio público y servidor de imágenes sin instalar .NET, Node ni PostgreSQL en la máquina: ver [docs/docker.md](docs/docker.md). Las migraciones se aplican a mano desde el propio stack; el despliegue de producción sigue siendo el de las tareas DEP.
+
 Cómo trabajar con ramas, commits y PR: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Secretos:** ningún valor real va al repositorio; el check `gitleaks` bloquea el PR que lo intente. Qué secretos existen, dónde vive cada uno y qué hacer si se filtra: [docs/secretos](docs/secretos/README.md).

@@ -1,0 +1,152 @@
+name: sitio-administrable
+
+# Stack local de desarrollo. Producción sigue siendo Cloudflare Pages + App Service
+# (tareas DEP-003 a DEP-005); ver docs/docker.md.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sitio}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Extensiones del proyecto: se aplican en el initdb con el usuario postgres.
+      # No se usa db/setup-local.sql: es específico de EDB Advanced Server 11.
+      - ./db/extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
+      - ./db/docker-usuarios-app.sql:/usr/local/share/sitio/docker-usuarios-app.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-sitio}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    profiles: ["setup"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: migrate
+    environment:
+      ConnectionStrings__Sitio: "Host=db;Port=5432;Database=${POSTGRES_DB:-sitio};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db-roles:
+    profiles: ["setup"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-sitio}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}
+      SITIO_DB_PASSWORD: ${SITIO_DB_PASSWORD:?Definir SITIO_DB_PASSWORD en .env}
+      SITIO_PUBLIC_DB_PASSWORD: ${SITIO_PUBLIC_DB_PASSWORD:?Definir SITIO_PUBLIC_DB_PASSWORD en .env}
+    volumes:
+      - ./db/docker-usuarios-app.sql:/usr/local/share/sitio/docker-usuarios-app.sql:ro
+    command:
+      - sh
+      - -c
+      - |
+        psql -v ON_ERROR_STOP=1 -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+          -v admin_password="$$SITIO_DB_PASSWORD" \
+          -v public_password="$$SITIO_PUBLIC_DB_PASSWORD" \
+          -f /usr/local/share/sitio/docker-usuarios-app.sql
+    depends_on:
+      db:
+        condition: service_healthy
+
+  admin-api:
+    build: &api-build
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Sitio: "Host=db;Port=5432;Database=${POSTGRES_DB:-sitio};Username=sitio_admin_api;Password=${SITIO_DB_PASSWORD:?Definir SITIO_DB_PASSWORD en .env}"
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Cors__AllowedOrigins__0: "http://localhost:${ADMIN_PORT:-5173}"
+      Almacenamiento__Proveedor: local
+      Almacenamiento__RutaLocal: /app/.almacenamiento
+    ports:
+      - "${API_PORT:-5265}:8080"
+    volumes:
+      - admin-storage:/app/.almacenamiento
+    depends_on:
+      db:
+        condition: service_healthy
+
+  admin-seed:
+    profiles: ["setup"]
+    build: *api-build
+    environment:
+      ConnectionStrings__Sitio: "Host=db;Port=5432;Database=${POSTGRES_DB:-sitio};Username=sitio_admin_api;Password=${SITIO_DB_PASSWORD:?Definir SITIO_DB_PASSWORD en .env}"
+      ASPNETCORE_ENVIRONMENT: Development
+      SITIO_ADMIN_PASSWORD: ${SITIO_ADMIN_PASSWORD:?Definir SITIO_ADMIN_PASSWORD en .env}
+    command:
+      - seed-admin
+      - --email
+      - ${SITIO_ADMIN_EMAIL:?Definir SITIO_ADMIN_EMAIL en .env}
+      - --name
+      - ${SITIO_ADMIN_NAME:-Administrador}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  admin-web:
+    build:
+      context: .
+      dockerfile: admin-web/Dockerfile
+      args:
+        VITE_IMAGENES_ORIGEN: ${IMAGES_ORIGIN:?Definir IMAGES_ORIGIN en .env}
+        VITE_NOMBRE_COMERCIAL: ${NOMBRE_COMERCIAL:-Tienda}
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_PORT:-5173}:80"
+    depends_on:
+      - admin-api
+
+  public-web:
+    build:
+      context: .
+      dockerfile: public-web/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Rol de solo lectura. Usa contraseñas sin caracteres que rompan la URL
+      # (espacios, @, :, /, ?) o codifícalas como percent-encoding.
+      NUXT_DATABASE_URL: "postgres://sitio_public:${SITIO_PUBLIC_DB_PASSWORD:?Definir SITIO_PUBLIC_DB_PASSWORD en .env}@db:5432/${POSTGRES_DB:-sitio}"
+      NUXT_PUBLIC_IMAGES_ORIGIN: ${IMAGES_ORIGIN:?Definir IMAGES_ORIGIN en .env}
+      NUXT_PUBLIC_NOMBRE_COMERCIAL: ${NOMBRE_COMERCIAL:-Tienda}
+    ports:
+      - "${PUBLIC_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  images:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${IMAGES_PORT:-8443}:443"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - admin-storage:/srv/images:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -q -O - https://localhost/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  db-data:
+  admin-storage:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,13 @@
+# Servidor estático de imágenes con TLS local para el stack Docker.
+# La API guarda las variantes en el volumen compartido /srv/images
+# (claves tipo productos/<uuid>/400.webp). El sitio público exige un origen https
+# en su CSP, por eso no basta con servirlo por http.
+#
+# El certificado se emite con la CA interna de Caddy, guardada en el volumen
+# caddy-data. Importa root.crt en el navegador una sola vez (ver docs/docker.md).
+
+https://localhost {
+    tls internal
+    root * /srv/images
+    file_server
+}
