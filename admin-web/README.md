@@ -136,6 +136,16 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
+## Inventario (ADM-026)
+
+`/inventario` (permiso `inventario.ver`) lista las existencias de `GET /api/admin/inventory` (API-041) por producto y almacén: **físico**, **apartado** (reservado para pedidos) y **disponible** (físico − apartado), con la etiqueta _Bajo mínimo_ cuando aplica. Se filtra por nombre o SKU y por almacén. Un usuario de sucursal solo ve sus almacenes (lo filtra la API, SEC-009).
+
+Con `inventario.ajustar` aparecen las acciones (`components/inventario/MovimientoInventario.vue`):
+
+- **Registrar entrada / Entrada** (API-042): producto (buscador por nombre, SKU o código), almacén, cantidad mayor que 0 y una referencia opcional (factura, remisión).
+- **Ajuste** (API-043): cantidad positiva o negativa y motivo obligatorio. Antes de enviarlo se explica si dejaría el físico por debajo de lo apartado o en negativo ("El físico es 10 y hay 3 apartados para pedidos: lo más que puedes restar es 7"); si la API responde 409 `ajuste_invalido` (p. ej. entró un pedido mientras tanto) también se explica.
+- El stepper avanza según la unidad del producto: su incremento o, si no tiene, 1 / 10^decimales (PZA de 1 en 1; KG con 3 decimales, de 0.001). Una cantidad con más decimales de los que admite la unidad se marca antes de enviar.
+
 ## Zonas de entrega (ADM-029)
 
 `/zonas-entrega` (permiso `configuracion.ver`; editar pide `configuracion.editar`) lista por sucursal las zonas de `GET /api/admin/delivery-zones` (API-049): códigos postales, costo de envío ("Gratis" si es 0), compra mínima y si está activa. El formulario captura los códigos postales uno por renglón o separados por coma: `37000` cubre todo el CP y `37000 Centro` solo esa colonia (`components/zonas/cps.ts`). Un CP que no tiene 5 dígitos se marca junto al campo antes de enviar; los errores del servidor (p. ej. CP que no está en el catálogo) también aparecen ahí. El checkout de la tienda usa estas zonas (PUB-026).

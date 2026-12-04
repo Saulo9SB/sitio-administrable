@@ -10,6 +10,7 @@ export const Permisos = {
   pedidosVer: 'pedidos.ver',
   productosVer: 'productos.ver',
   inventarioVer: 'inventario.ver',
+  inventarioAjustar: 'inventario.ajustar',
   clientesVer: 'clientes.ver',
   configuracionVer: 'configuracion.ver',
   usuariosVer: 'usuarios.ver',

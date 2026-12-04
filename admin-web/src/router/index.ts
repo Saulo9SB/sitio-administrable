@@ -42,6 +42,7 @@ const VISTAS: Record<string, () => Promise<unknown>> = {
   auditoria: () => import('../views/AuditoriaView.vue'), // ADM-012
   'tienda-config': () => import('../views/TiendaView.vue'), // ADM-028
   'tipos-venta': () => import('../views/TiposVentaView.vue'), // ADM-038
+  inventario: () => import('../views/InventarioView.vue'), // ADM-026
   mfa: () => import('../views/MfaView.vue'), // ADM-004 (D-56: opcional, en "Mi cuenta")
 }
 
