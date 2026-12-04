@@ -30,7 +30,8 @@ Las reglas se verifican en `tests/Sitio.Integration.Tests/Architecture/LayerDepe
 # Una sola vez: cadena de conexión local en user-secrets (fuera del repositorio)
 dotnet user-secrets set "ConnectionStrings:Sitio" "Host=localhost;Port=5444;Database=shopping_produccion;Username=shopping_produc;Password=..." --project src/Sitio.AdminApi
 
-dotnet run --project src/Sitio.AdminApi --launch-profile http   # http://localhost:5265
+dotnet dev-certs https                                          # una sola vez: certificado de desarrollo
+dotnet run --project src/Sitio.AdminApi                         # perfil https: https://localhost:7197 (y http 5265)
 ```
 
 Si falta `ConnectionStrings:Sitio`, la API **no arranca** y explica cómo configurarla (no hay `NullReferenceException` en la primera consulta). En servidores se usa la variable de entorno `ConnectionStrings__Sitio`.

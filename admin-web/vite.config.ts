@@ -12,11 +12,15 @@ export default defineConfig({
     ...(process.env.E2E ? [] : [vueDevTools()]),
   ],
   // En desarrollo, /api va a la AdminApi local (mismo origen para las cookies de sesión).
+  // Por HTTPS: la API emite las cookies de sesión y CSRF con Secure siempre, también en desarrollo,
+  // y rechaza el login si la petición le llega por HTTP. `secure: false` acepta el certificado de
+  // desarrollo de .NET (autofirmado); solo aplica a este proxy local.
   server: {
     proxy: {
       '/api': {
-        target: process.env.VITE_API_TARGET ?? 'http://localhost:5265',
+        target: process.env.VITE_API_TARGET ?? 'https://localhost:7197',
         changeOrigin: false,
+        secure: false,
       },
     },
   },

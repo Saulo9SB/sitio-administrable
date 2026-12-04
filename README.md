@@ -46,10 +46,12 @@ dotnet build
 dotnet test --filter "Category!=Integration"   # sin base de datos
 dotnet test                                    # todo (usa SITIO_TEST_DB)
 
-# 4. Levantar la API (http://localhost:5265; https en 7197)
+# 4. Levantar la API: perfil https por defecto (https://localhost:7197; http en 5265).
+#    Las cookies de sesión son Secure también en local, así que el admin la usa por HTTPS.
+dotnet dev-certs https                           # una sola vez: certificado de desarrollo
 dotnet run --project src/Sitio.AdminApi
 
-# 5. Admin (otra terminal): npm run dev envía /api a la API local por el proxy de Vite
+# 5. Admin (otra terminal): npm run dev envía /api a https://localhost:7197 por el proxy de Vite
 cd ../admin-web  && npm install && npm run dev   # http://localhost:5173
 
 # 6. Sitio público (otra terminal): copia las variables de ejemplo y ajústalas
@@ -63,8 +65,8 @@ npm run dev                                      # http://localhost:3000
 | Pieza | Comprobación | Resultado esperado |
 |---|---|---|
 | Base de datos | `dotnet test --filter "FullyQualifiedName~LocalDatabaseTests"` | Pruebas en verde (modo PostgreSQL estándar y extensiones) |
-| API | `curl http://localhost:5265/health` | `Healthy` |
-| API protegida | `curl -i http://localhost:5265/api/admin/home` | `401`: todo `/api/admin` exige sesión (SEC-001) |
+| API | `curl -k https://localhost:7197/health` | `Healthy` |
+| API protegida | `curl -ki https://localhost:7197/api/admin/home` | `401`: todo `/api/admin` exige sesión (SEC-001) |
 | Admin | http://localhost:5173 | Menú lateral y navegación. Las pantallas que leen la API (Identidad, Marcas) necesitan sesión: hasta la pantalla de login (ADM-003) responden 401 |
 | Sitio público | `curl http://localhost:3000/api/health` | `{"status":"ok"}` |
 

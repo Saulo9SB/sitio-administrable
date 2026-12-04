@@ -67,7 +67,7 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **401 y 403.** Un 401 va al login; un 403 llama a `alProhibido`. Ambos se conectan con `configurarHttp`.
 - **Sin red.** Muestra _"Sin conexión con el servidor"_ con el botón Reintentar.
 - **Formularios.** `useErroresFormulario()` reparte los errores por campo (`de('nombre')`). `ResumenErrores.vue` los lista arriba del formulario, con enlaces a `#campo-<nombre>`.
-- **Desarrollo.** `npm run dev` envía `/api` a la AdminApi local (`http://localhost:5265`, o `VITE_API_TARGET`) por el proxy de Vite.
+- **Desarrollo.** `npm run dev` envía `/api` a la AdminApi local (`https://localhost:7197`, o `VITE_API_TARGET`) por el proxy de Vite. Va por HTTPS porque las cookies de sesión y CSRF son `Secure` también en desarrollo: por HTTP el login falla. El proxy acepta el certificado de desarrollo de .NET.
 
 ## Tema e identidad (ADM-039, ADM-040)
 
