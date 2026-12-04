@@ -136,6 +136,15 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - **MFA obligatorio (apagado por defecto).** Solo si la API se configura con `Auth:MfaObligatorioAdministrador=true` responde 403 `mfa_obligatorio` (SEC-006), y entonces el admin lleva a esa pantalla.
 - **Encabezado.** Muestra el nombre del usuario y su sucursal ("Todas las sucursales" para el Administrador) y enlaza a la seguridad de la cuenta.
 
+## Empresa, sucursales y almacenes (ADM-009, ADM-010)
+
+En **Empresa y sucursales** (`/empresa`), debajo de los datos fiscales, está la lista de sucursales:
+
+- **Nueva sucursal / Editar**: abreviatura (mayúsculas, hasta 10), nombre, dirección, teléfono (10 dígitos), horario, liga del mapa (https) y código postal. Al crearla, la base de datos le agrega su almacén principal **A01**. El encargado aún no se asigna (D-24).
+- **Almacenes**: muestra los almacenes de la sucursal. El A01 lleva la etiqueta **Principal** y no ofrece _Desactivar_ mientras la sucursal esté activa; los demás (A02, A03…) se agregan, renombran, desactivan y activan. Si la API responde 409 (`almacen_principal`, `almacen_con_existencias`) se muestra su mensaje. En una sucursal inactiva no se agregan ni activan almacenes.
+- **Desactivar sucursal**: primero consulta `POST /sucursales/{id}/desactivar` con `confirmar: false` y enseña lo que depende de ella (almacenes que se desactivarán, pedidos pendientes y usuarios asignados). Con pedidos pendientes no deja confirmar. Al confirmar pide un motivo; si la API responde 409 `sucursal_con_pedidos_pendientes`, se muestra la lista de pedidos que trae la respuesta.
+- **Activar sucursal**: la vuelve a activar junto con su A01; los demás almacenes se activan uno por uno.
+
 ## Zonas de entrega (ADM-029)
 
 `/zonas-entrega` (permiso `configuracion.ver`; editar pide `configuracion.editar`) lista por sucursal las zonas de `GET /api/admin/delivery-zones` (API-049): códigos postales, costo de envío ("Gratis" si es 0), compra mínima y si está activa. El formulario captura los códigos postales uno por renglón o separados por coma: `37000` cubre todo el CP y `37000 Centro` solo esa colonia (`components/zonas/cps.ts`). Un CP que no tiene 5 dígitos se marca junto al campo antes de enviar; los errores del servidor (p. ej. CP que no está en el catálogo) también aparecen ahí. El checkout de la tienda usa estas zonas (PUB-026).

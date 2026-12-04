@@ -10,11 +10,12 @@ import { useErroresFormulario } from '@/api/formulario'
 import { errorRfc, type TipoPersona } from '@/auth/validaciones'
 import ModificadoPor from '@/components/comunes/ModificadoPor.vue'
 import ResumenErrores from '@/components/comunes/ResumenErrores.vue'
+import SucursalesEmpresa from '@/components/sucursales/SucursalesEmpresa.vue'
 
 /**
  * ADM-009: datos de la empresa (API-009). El tipo de persona filtra régimen fiscal y uso CFDI;
  * el régimen capital solo aplica a moral (al cambiar a física se vacía y se avisa). El RFC se
- * valida en vivo y se escribe en mayúsculas.
+ * valida en vivo y se escribe en mayúsculas. Debajo, sus sucursales y almacenes (ADM-010).
  */
 interface Opcion {
   clave: string
@@ -220,6 +221,8 @@ const etiquetas = {
 
       <Button type="submit" label="Guardar" />
     </form>
+
+    <SucursalesEmpresa v-if="empresa" :empresa-id="empresa.id" />
   </section>
 </template>
 
