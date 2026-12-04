@@ -9,8 +9,11 @@ import { Permisos, type Permiso } from '@/auth/permissions'
 import {
   ajusteMinimo,
   almacenesDe,
+  errorFechas,
+  etiquetaTipo,
   excedeDecimales,
   explicarAjuste,
+  parametrosMovimientos,
   pasoDe,
 } from '@/components/inventario/inventario'
 import { primeVueOptions } from '@/plugins/primevue'
@@ -37,6 +40,12 @@ window.matchMedia ??= ((query: string) => ({
   removeEventListener: () => {},
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia
+// jsdom no implementa ResizeObserver (lo usa la lista de pestañas de PrimeVue).
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 const ROSA = {
   productoId: 'p1',
@@ -72,6 +81,9 @@ function responder(extra?: (ruta: string, o?: Opciones) => unknown) {
     if (r instanceof Error) throw r
     if (r !== undefined) return r
     if (ruta === '/inventory') return [ROSA, TIERRA]
+    if (ruta === '/inventory/alerts') return [ROSA]
+    if (ruta.startsWith('/inventory/movements?'))
+      return { items: [], total: 0, numeroPagina: 1, tamano: 25 }
     if (ruta === '/empresas') return [{ id: 'e1' }]
     if (ruta === '/empresas/e1/sucursales')
       return [
@@ -222,7 +234,112 @@ describe('Inventario: existencias, entrada y ajuste (ADM-026)', () => {
   })
 })
 
+const MOVIMIENTO = {
+  id: 7,
+  ocurridoAt: '2026-12-03T18:30:00Z',
+  tipo: 'reserva',
+  cantidad: -2,
+  motivo: null,
+  usuario: 'tienda',
+  productoId: 'p1',
+  productoNombre: 'Rosa roja',
+  sucursalId: 's1',
+  sucursalNombre: 'Centro',
+  almacenId: 'a1',
+  almacenCodigo: 'A01',
+  pedidoId: 'o1',
+}
+
+describe('Inventario: movimientos y alertas de mínimo (ADM-027)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    apiMock.mockReset()
+    document.body.innerHTML = ''
+  })
+
+  it('el historial es una tabla paginada en el servidor y filtra por fechas y tipo', async () => {
+    responder((ruta) =>
+      ruta.startsWith('/inventory/movements?')
+        ? { items: [MOVIMIENTO], total: 60, numeroPagina: 1, tamano: 25 }
+        : undefined,
+    )
+    const w = await montar()
+    expect(apiMock).toHaveBeenCalledWith('/inventory/movements?pagina=1&tamano=25', undefined)
+
+    const tabla = w.get('[data-testid="tabla-movimientos"]')
+    expect(tabla.text()).toContain('Apartado para pedido')
+    expect(tabla.text()).toContain('-2')
+    expect(tabla.text()).toContain('Centro · A01')
+
+    await w.get('[data-testid="desde"]').setValue('2026-12-01')
+    await w.get('[data-testid="hasta"]').setValue('2026-12-03')
+    await w.get('[data-testid="filtrar"]').trigger('submit')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/inventory/movements?desde=2026-12-01&hasta=2026-12-03&pagina=1&tamano=25',
+      undefined,
+    )
+  })
+
+  it('sin movimientos explica por qué está vacío y no consulta con fechas al revés', async () => {
+    responder()
+    const w = await montar()
+    expect(w.get('[data-testid="sin-movimientos"]').text()).toContain('en cuanto ocurra el primero')
+
+    await w.get('[data-testid="desde"]').setValue('2026-12-05')
+    await w.get('[data-testid="hasta"]').setValue('2026-12-01')
+    apiMock.mockClear()
+    await w.get('[data-testid="filtrar"]').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-testid="error-movimientos"]').text()).toContain('posterior a la final')
+    expect(apiMock).not.toHaveBeenCalled()
+  })
+
+  it('el panel de alertas cuenta los productos en su mínimo y deja cambiar el mínimo', async () => {
+    responder((ruta, o) =>
+      o?.method === 'PUT' && ruta === '/inventory/p1/a1/minimum'
+        ? { ...ROSA, minimo: 2, bajoMinimo: false }
+        : undefined,
+    )
+    const w = await montar()
+    expect(w.get('[data-testid="total-alertas"]').text()).toBe('1')
+    expect(w.get('[data-testid="alertas"]').text()).toContain('Rosa roja')
+
+    await w.get('[data-testid="alerta-minimo-P-000001"]').trigger('click')
+    await flushPromises()
+    const valor = w
+      .findAllComponents(InputNumber)
+      .find((c) => c.props('inputId') === 'minimo-valor')!
+    valor.vm.$emit('update:modelValue', 2)
+    await flushPromises()
+    enDocumento('guardar-minimo')!.click()
+    await flushPromises()
+
+    expect(apiMock).toHaveBeenCalledWith('/inventory/p1/a1/minimum', {
+      method: 'PUT',
+      body: { minimo: 2 },
+    })
+    expect(w.get('[data-testid="aviso-inventario"]').text()).toContain('Mínimo de Rosa roja')
+  })
+})
+
 describe('reglas del inventario', () => {
+  it('historial: parámetros, etiquetas y fechas', () => {
+    expect(
+      parametrosMovimientos({
+        desde: null,
+        hasta: '2026-12-03',
+        tipo: 'ajuste',
+        pagina: 2,
+        tamano: 50,
+      }),
+    ).toBe('hasta=2026-12-03&tipo=ajuste&pagina=2&tamano=50')
+    expect(etiquetaTipo('liberacion')).toBe('Liberación de apartado')
+    expect(etiquetaTipo('otro')).toBe('otro')
+    expect(errorFechas({ desde: '2026-12-02', hasta: '2026-12-01' })).toBeDefined()
+    expect(errorFechas({ desde: '2026-12-01', hasta: '2026-12-01' })).toBeUndefined()
+  })
+
   it('paso, decimales y ajuste mínimo', () => {
     expect(pasoDe(undefined)).toBe(1)
     expect(pasoDe(PZA)).toBe(1)

@@ -88,3 +88,68 @@ export function explicarAjuste(
 export function numero(n: number): string {
   return n.toLocaleString('es-MX', { maximumFractionDigits: 3 })
 }
+
+// ---------------- ADM-027: historial y alertas ----------------
+
+export interface Movimiento {
+  id: number
+  ocurridoAt: string
+  tipo: string
+  cantidad: number
+  motivo: string | null
+  usuario: string
+  productoId: string
+  productoNombre: string
+  sucursalId: string
+  sucursalNombre: string
+  almacenId: string
+  almacenCodigo: string
+  pedidoId: string | null
+}
+
+export interface PaginaMovimientos {
+  items: Movimiento[]
+  total: number
+  numeroPagina: number
+  tamano: number
+}
+
+export interface FiltrosMovimientos {
+  desde: string | null
+  hasta: string | null
+  tipo: string | null
+  pagina: number
+  tamano: number
+}
+
+/** Tipos de movimiento de API-044 (DB-024) con su nombre en pantalla. */
+export const TIPOS_MOVIMIENTO = [
+  { valor: 'entrada', etiqueta: 'Entrada' },
+  { valor: 'ajuste', etiqueta: 'Ajuste' },
+  { valor: 'reserva', etiqueta: 'Apartado para pedido' },
+  { valor: 'liberacion', etiqueta: 'Liberación de apartado' },
+  { valor: 'venta', etiqueta: 'Venta' },
+  { valor: 'entrega', etiqueta: 'Entrega de pedido' },
+] as const
+
+export function etiquetaTipo(tipo: string): string {
+  return TIPOS_MOVIMIENTO.find((t) => t.valor === tipo)?.etiqueta ?? tipo
+}
+
+/** Parámetros de GET /inventory/movements; los filtros vacíos no se envían. */
+export function parametrosMovimientos(f: FiltrosMovimientos): string {
+  const p = new URLSearchParams()
+  if (f.desde) p.set('desde', f.desde)
+  if (f.hasta) p.set('hasta', f.hasta)
+  if (f.tipo) p.set('tipo', f.tipo)
+  p.set('pagina', String(f.pagina))
+  p.set('tamano', String(f.tamano))
+  return p.toString()
+}
+
+/** Error de fechas que se puede evitar antes de llamar a la API. */
+export function errorFechas(f: Pick<FiltrosMovimientos, 'desde' | 'hasta'>): string | undefined {
+  return f.desde && f.hasta && f.desde > f.hasta
+    ? 'La fecha inicial no puede ser posterior a la final.'
+    : undefined
+}
