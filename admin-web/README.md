@@ -102,6 +102,17 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - orden por arrastre (sin búsqueda activa) o con los botones subir y bajar;
 - activar y desactivar. Si la marca tiene productos publicados, se pide confirmación diciendo cuántos.
 
+## Categorías (ADM-020)
+
+`/categorias` (permiso `productos.ver`; guardar exige `productos.editar` en la API):
+
+- **Lista.** Búsqueda, datos SAT sugeridos (clave, objeto de impuesto y tasa de IVA), si va en el menú de la tienda y su estado. Orden por arrastre (sin búsqueda activa) o con subir y bajar.
+- **Alta y edición en un diálogo.** Nombre, slug (opcional, se genera del nombre), "Mostrar en el menú" (no disponible si la categoría está inactiva) y los datos SAT sugeridos: clave con el buscador del catálogo, unidad, objeto de impuesto y tasa. Con objeto `01` no se pide tasa.
+- **Aplicar el SAT a los productos (API-031).** Si al guardar cambió algún dato SAT, se pide la vista previa a la API (`apply-sat` sin `confirmar`). Si hay productos por cambiar, se muestra cuántos por campo y se aplica solo al confirmar. Cambian solo los productos que tienen la categoría como principal y conservan el valor anterior; los editados a mano no se tocan. Sin productos por cambiar no se pregunta nada.
+- **Desactivar.** Si la categoría tiene productos publicados, la API lo impide (409 `categoria_con_productos`) y se muestra su motivo.
+
+La lógica de "qué campos cambiaron" y el texto de la vista previa están en `components/catalogos/categorias.ts`.
+
 ## Subida de imágenes (ADM-013)
 
 `SubirImagen.vue` (`uso`: hero, seccion, producto o logo; `ruta`: endpoint de la API; `metodo`: POST o PUT).
