@@ -13,7 +13,8 @@ using static Sitio.Integration.Tests.Api.ProductosApiTests;
 namespace Sitio.Integration.Tests.Api;
 
 /// <summary>
-/// API-038 (importación de productos en simulación: parseo y validación por fila sin guardar) y API-046
+/// API-038 (importación de productos en simulación: parseo y validación por fila sin guardar), API-039
+/// (importación que guarda: borradores, publicación de completos y existencias iniciales) y API-046
 /// (exportación CSV/XLSX con la misma plantilla y fórmulas neutralizadas).
 /// </summary>
 [Trait("Category", "Integration")]
@@ -144,13 +145,157 @@ public class ProductosImportacionApiTests(PostgreSqlFixture db) : ProductosTestB
     {
         var csv = CsvConBom(Encabezado);
 
-        await AssertProblemaAsync(await Client.PostAsync($"{Productos}/import?dryRun=false", Archivo(csv)), "importacion_no_disponible");
-        await AssertProblemaAsync(await Client.PostAsync($"{Productos}/import", Archivo(csv)), "importacion_no_disponible");
+        await AssertProblemaAsync(await Client.PostAsync($"{Productos}/import", new MultipartFormDataContent { { new StringContent("x"), "otro" } }), "archivo_requerido");
         await AssertProblemaAsync(await Client.PostAsync(Importar, new MultipartFormDataContent { { new StringContent("x"), "otro" } }), "archivo_requerido");
         await AssertProblemaAsync(await Client.PostAsync(Importar, Archivo(new byte[PlantillaProductos.TamanoMaximoArchivo + 1])), "archivo_muy_grande");
         await AssertProblemaAsync(await Client.PostAsync(Importar, Archivo([0xFF, 0xFE, 0x41, 0x00])), "archivo_invalido");
         await AssertProblemaAsync(await Client.PostAsync(Importar, Archivo(CsvConBom(Encabezado, "\"sin cerrar"))), "archivo_invalido");
         await AssertProblemaAsync(await Client.PostAsync(Importar, Archivo([0x50, 0x4B, 0x03, 0x04, 1, 2, 3], "x.xlsx")), "archivo_invalido");
+    }
+
+    // ---------------- API-039 ----------------
+
+    private const string Guardar = $"{Productos}/import";
+
+    private static readonly string EncabezadoConExistencias = $"{Encabezado},{PlantillaProductos.ExistenciaInicial},{PlantillaProductos.Sucursal}";
+
+    /// <summary>Sucursal activa nueva (con su A01) en una empresa nueva; devuelve su abreviatura y el id del A01.</summary>
+    private async Task<(string Abreviatura, Guid A01)> SucursalConA01Async()
+    {
+        var capital = (await JsonAsync(await Client.GetAsync($"{Admin}/catalogos/regimen-capital"), HttpStatusCode.OK)).EnumerateArray().First().GetProperty("id").GetGuid();
+        var letras = new string([.. Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26)))]);
+        var empresa = await JsonAsync(await PostAsync($"{Admin}/empresas", new
+        {
+            abreviatura = "I" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(), razonSocial = "EMPRESA IMPORTACION", tipoPersona = "moral",
+            rfc = letras + FechaHomoclaveRfc(), regimenFiscal = "601", regimenCapitalId = capital, usoCfdi = "G03", codigoPostalFiscal = "37000",
+        }), HttpStatusCode.Created);
+        var abreviatura = "IMP" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var sucursal = await JsonAsync(await PostAsync($"{Admin}/empresas/{empresa.GetProperty("id").GetGuid()}/sucursales",
+            new { abreviatura, nombre = abreviatura }), HttpStatusCode.Created);
+        var a01 = sucursal.GetProperty("almacenes").EnumerateArray().Single(a => a.GetProperty("esPrincipal").GetBoolean()).GetProperty("id").GetGuid();
+        return (abreviatura, a01);
+    }
+
+    private Task<long> ProductosConNombreAsync(string nombre) => ScalarAsync<long>($"SELECT count(*) FROM producto WHERE nombre = '{nombre}'");
+
+    private static string[] Avisos(JsonElement fila) => [.. fila.GetProperty("avisos").EnumerateArray().Select(a => a.GetString()!)];
+
+    [Fact]
+    public async Task Import_creates_drafts_publishes_complete_products_adds_initial_stock_and_skips_invalid_rows()
+    {
+        var categoria = await NombreAsync("categoria", await CategoriaAsync());
+        var (_, sku, _) = await ProductoAsync();
+        var (sucursal, a01) = await SucursalConA01Async();
+        var (nuevo, editado, malo, conExistencia) = (Unico("Importado"), Unico("Editado"), Unico("Malo"), Unico("Con existencia"));
+
+        var csv = CsvConBom(
+            EncabezadoConExistencias,
+            $",{Ean13()},{nuevo},Corta,,10.50,PZA,27111600,02,0.16,{categoria},,si,publicado,,",
+            $"{sku},,{editado},,,99,PZA,27111600,02,0.16,{categoria},,si,publicado,,",
+            $",,{malo},,,10,ZZZ,,,,{categoria},,si,borrador,,",
+            $",,{conExistencia},,,5,PZA,,,,{categoria},,no,,7,{sucursal.ToLowerInvariant()}");
+
+        var resultado = await JsonAsync(await Client.PostAsync(Guardar, Archivo(csv)), HttpStatusCode.OK);
+
+        Assert.Equal(4, resultado.GetProperty("total").GetInt32());
+        Assert.Equal(2, resultado.GetProperty("creados").GetInt32());
+        Assert.Equal(1, resultado.GetProperty("actualizados").GetInt32());
+        Assert.Equal(1, resultado.GetProperty("publicados").GetInt32());
+        Assert.Equal(1, resultado.GetProperty("conErrores").GetInt32());
+
+        // Nuevo y completo salvo la imagen: queda en borrador y se avisa qué falta.
+        var fila2 = Fila(resultado, 2);
+        Assert.Equal("creado", fila2.GetProperty("resultado").GetString());
+        Assert.Equal("borrador", fila2.GetProperty("estado").GetString());
+        Assert.StartsWith("P-", fila2.GetProperty("sku").GetString(), StringComparison.Ordinal);
+        Assert.Contains(Avisos(fila2), a => a.Contains("imagen principal", StringComparison.Ordinal));
+        Assert.Equal("borrador", await ScalarAsync<string>($"SELECT estado::text FROM producto WHERE nombre = '{nuevo}'"));
+        Assert.Equal(10.50m, await ScalarAsync<decimal>($"SELECT precio FROM producto WHERE nombre = '{nuevo}'"));
+
+        // Existente con imagen y completo: se edita y se publica.
+        var fila3 = Fila(resultado, 3);
+        Assert.Equal("actualizado", fila3.GetProperty("resultado").GetString());
+        Assert.Equal("publicado", fila3.GetProperty("estado").GetString());
+        Assert.Equal(sku, fila3.GetProperty("sku").GetString());
+        Assert.Equal(editado, await ScalarAsync<string>($"SELECT nombre FROM producto WHERE sku = '{sku}'"));
+        Assert.Equal("publicado", await ScalarAsync<string>($"SELECT estado::text FROM producto WHERE sku = '{sku}'"));
+
+        // La fila inválida se reporta y no se guarda.
+        Assert.Equal("error", Fila(resultado, 4).GetProperty("resultado").GetString());
+        Assert.Equal(["unidad"], ColumnasConError(Fila(resultado, 4)));
+        Assert.Equal(0, await ProductosConNombreAsync(malo));
+
+        // Existencia inicial: entrada en el A01 de la sucursal con motivo «importación»; los datos SAT vienen de la categoría.
+        var id = await ScalarAsync<Guid>($"SELECT id FROM producto WHERE nombre = '{conExistencia}'");
+        Assert.Equal(7m, await ScalarAsync<decimal>($"SELECT stock FROM existencia WHERE producto_id = '{id}' AND almacen_id = '{a01}'"));
+        Assert.Equal("entrada|7|importación", await ScalarAsync<string>(
+            $"SELECT tipo::text || '|' || cantidad::int || '|' || motivo FROM movimiento_inventario WHERE producto_id = '{id}'"));
+        Assert.Equal("27111600", await ScalarAsync<string>($"SELECT clave_prod_serv FROM producto WHERE id = '{id}'"));
+    }
+
+    [Fact]
+    public async Task A_row_the_database_rejects_is_undone_alone_and_the_rest_is_saved()
+    {
+        var categoria = await NombreAsync("categoria", await CategoriaAsync());
+        var (sucursal, _) = await SucursalConA01Async();
+        var (decimales, bueno) = (Unico("Decimales"), Unico("Bueno"));
+
+        // PZA no admite decimales: fn_aplicar_movimiento rechaza 2.5 al guardar (la simulación no lo ve).
+        var csv = CsvConBom(
+            EncabezadoConExistencias,
+            $",,{decimales},,,5,PZA,,,,{categoria},,si,borrador,2.5,{sucursal}",
+            $",,{bueno},,,5,PZA,,,,{categoria},,si,borrador,3,{sucursal}");
+
+        var resultado = await JsonAsync(await Client.PostAsync(Guardar, Archivo(csv)), HttpStatusCode.OK);
+
+        Assert.Equal(["existencia_inicial"], ColumnasConError(Fila(resultado, 2)));
+        Assert.Equal(0, await ProductosConNombreAsync(decimales));
+        Assert.Equal("creado", Fila(resultado, 3).GetProperty("resultado").GetString());
+        Assert.Equal(1, await ProductosConNombreAsync(bueno));
+    }
+
+    [Fact]
+    public async Task Initial_stock_only_applies_to_new_products_in_a_known_active_branch()
+    {
+        var categoria = await NombreAsync("categoria", await CategoriaAsync());
+        var (_, sku, _) = await ProductoAsync();
+        var (sucursal, _) = await SucursalConA01Async();
+
+        var csv = CsvConBom(
+            EncabezadoConExistencias,
+            $"{sku},,{Unico("Existente")},,,5,PZA,,,,{categoria},,si,,4,{sucursal}",
+            $",,{Unico("Sin sucursal")},,,5,PZA,,,,{categoria},,si,,4,NOEXISTE",
+            $",,{Unico("Negativa")},,,5,PZA,,,,{categoria},,si,,-1,{sucursal}",
+            $",,{Unico("Texto")},,,5,PZA,,,,{categoria},,si,,muchos,{sucursal}",
+            $",,{Unico("Cero")},,,5,PZA,,,,{categoria},,si,,0,");
+
+        var reporte = await JsonAsync(await Client.PostAsync(Importar, Archivo(csv)), HttpStatusCode.OK);
+
+        Assert.Equal(["existencia_inicial"], ColumnasConError(Fila(reporte, 2)));
+        Assert.Equal(["sucursal"], ColumnasConError(Fila(reporte, 3)));
+        Assert.Equal(["existencia_inicial"], ColumnasConError(Fila(reporte, 4)));
+        Assert.Equal(["existencia_inicial"], ColumnasConError(Fila(reporte, 5)));
+        Assert.True(Fila(reporte, 6).GetProperty("valida").GetBoolean(), Fila(reporte, 6).ToString());
+    }
+
+    [Fact]
+    public async Task A_published_product_cannot_be_left_incomplete_by_the_import()
+    {
+        var categoria = await CategoriaAsync();
+        var nombre = await NombreAsync("categoria", categoria);
+        var publicado = await PublicadoAsync(categoria);
+        var sku = await ScalarAsync<string>($"SELECT sku FROM producto WHERE id = '{publicado}'");
+        var antes = await ScalarAsync<string>($"SELECT nombre FROM producto WHERE id = '{publicado}'");
+
+        // Sin precio: la simulación solo lo revisa si la fila pide publicado; al guardar se rechaza igual.
+        var csv = CsvConBom(Encabezado, $"{sku},,{Unico("Sin precio")},,,,PZA,27111600,02,0.16,{nombre},,si,borrador");
+
+        var resultado = await JsonAsync(await Client.PostAsync(Guardar, Archivo(csv)), HttpStatusCode.OK);
+
+        Assert.Equal("error", Fila(resultado, 2).GetProperty("resultado").GetString());
+        Assert.Equal(["precio"], ColumnasConError(Fila(resultado, 2)));
+        Assert.Equal(antes, await ScalarAsync<string>($"SELECT nombre FROM producto WHERE id = '{publicado}'"));
+        Assert.Equal("publicado", await ScalarAsync<string>($"SELECT estado::text FROM producto WHERE id = '{publicado}'"));
     }
 
     // ---------------- API-046 ----------------

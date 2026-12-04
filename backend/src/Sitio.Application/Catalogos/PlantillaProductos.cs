@@ -27,12 +27,24 @@ public static class PlantillaProductos
     public const string VenderEnLinea = "vender_en_linea";
     public const string Estado = "estado";
 
+    /// <summary>API-039 (opcional): existencia con la que entra un producto nuevo al A01 de la sucursal.</summary>
+    public const string ExistenciaInicial = "existencia_inicial";
+
+    /// <summary>API-039 (opcional): abreviatura de la sucursal de la existencia inicial; vacía si solo hay una activa.</summary>
+    public const string Sucursal = "sucursal";
+
     /// <summary>Columnas en el orden en que se exportan.</summary>
     public static readonly IReadOnlyList<string> Columnas =
     [
         Sku, CodigoBarras, Nombre, DescripcionCorta, Descripcion, Precio, Unidad, ClaveProdServ,
         ObjetoImpuesto, TasaIva, Categorias, Marcas, VenderEnLinea, Estado,
     ];
+
+    /// <summary>
+    /// API-039: columnas que se leen si vienen pero no se exigen ni se exportan (un archivo exportado
+    /// se vuelve a importar sin ellas).
+    /// </summary>
+    public static readonly IReadOnlyList<string> ColumnasOpcionales = [ExistenciaInicial, Sucursal];
 
     /// <summary>Separa varias categorías o marcas en una celda (la primera categoría es la principal).</summary>
     public const char SeparadorLista = '|';
@@ -131,7 +143,7 @@ public static class PlantillaProductos
         for (var i = 0; i < encabezados.Count; i++)
         {
             var nombre = encabezados[i]?.Trim().Trim('\uFEFF').Trim().ToLowerInvariant();
-            if (nombre is not null && Columnas.Contains(nombre) && !indices.ContainsKey(nombre))
+            if (nombre is not null && (Columnas.Contains(nombre) || ColumnasOpcionales.Contains(nombre)) && !indices.ContainsKey(nombre))
             {
                 indices[nombre] = i;
             }
@@ -159,7 +171,11 @@ public static class PlantillaProductos
 
         string? Celda(string columna)
         {
-            var i = indices[columna];
+            if (!indices.TryGetValue(columna, out var i))
+            {
+                return null;
+            }
+
             var valor = i < fila.Celdas.Count ? fila.Celdas[i] : null;
             return Normalizar.Texto(QuitarNeutralizacion(valor));
         }
@@ -218,7 +234,11 @@ public static class PlantillaProductos
             Lista(Celda(Marcas)),
             venderEnLinea,
             estado,
-            errores);
+            errores)
+        {
+            ExistenciaInicial = Numero(ExistenciaInicial, "La existencia inicial debe ser un número (ej. 12 o 2.5)."),
+            Sucursal = Normalizar.Mayusculas(Celda(Sucursal)),
+        };
     }
 
     private static IReadOnlyList<string> Lista(string? texto) =>
@@ -277,7 +297,22 @@ public sealed record FilaProductoImportada(
     int Fila, string? Sku, string? CodigoBarras, string? Nombre, string? DescripcionCorta, string? Descripcion,
     decimal? Precio, string? Unidad, string? ClaveProdServ, string? ObjetoImpuesto, decimal? TasaIva,
     IReadOnlyList<string> Categorias, IReadOnlyList<string> Marcas, bool VenderEnLinea, EstadoProducto Estado,
-    IReadOnlyList<ErrorImportacion> Errores);
+    IReadOnlyList<ErrorImportacion> Errores)
+{
+    /// <summary>API-039: existencia inicial (columna opcional); solo para productos nuevos.</summary>
+    public decimal? ExistenciaInicial { get; init; }
+
+    /// <summary>API-039: abreviatura de la sucursal donde entra la existencia inicial.</summary>
+    public string? Sucursal { get; init; }
+}
+
+/// <summary>API-039: resultado de una fila al guardar: <c>creado</c>, <c>actualizado</c> o <c>error</c>.</summary>
+public sealed record FilaResultadoImportacion(
+    int Fila, string Resultado, string? Sku, string? Estado, IReadOnlyList<string> Avisos, IReadOnlyList<ErrorImportacion> Errores);
+
+/// <summary>API-039: resultado de la importación que guarda. Las filas con error no se guardaron; las demás sí.</summary>
+public sealed record ResultadoImportacion(
+    int Total, int Creados, int Actualizados, int Publicados, int ConErrores, IReadOnlyList<FilaResultadoImportacion> Filas);
 
 /// <summary>API-046: datos de un producto para exportar (categorías con la principal primero; marcas en su orden).</summary>
 public sealed record ProductoExportado(

@@ -121,7 +121,7 @@ public static class ProductosEndpoints
         nombre.Length >= ImageLimits.AltMinLength ? nombre : $"Foto de {nombre}";
 
     /// <summary>El slug del nombre o, si ya lo usa otro producto, con un sufijo corto (<c>rosa-roja-3f9a</c>).</summary>
-    private static async Task<string> SlugLibreAsync(SitioDbContext db, string slugBase, CancellationToken ct)
+    internal static async Task<string> SlugLibreAsync(SitioDbContext db, string slugBase, CancellationToken ct)
     {
         var slug = slugBase;
         while (await db.Productos.AnyAsync(p => p.Slug == slug, ct))

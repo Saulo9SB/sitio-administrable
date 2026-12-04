@@ -1,11 +1,14 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Sitio.AdminApi.Security;
 using Sitio.Application.Catalogos;
 using Sitio.Application.Common;
 using Sitio.Domain.Productos;
+using Sitio.Domain.Seguridad;
 using Sitio.Infrastructure.Persistence;
 using static Sitio.Application.Catalogos.PlantillaProductos;
 
@@ -14,12 +17,12 @@ namespace Sitio.AdminApi.Modules;
 /// <summary>
 /// Importar y exportar el catálogo con la plantilla de <see cref="PlantillaProductos"/>.
 /// API-038: <c>POST /api/admin/products/import?dryRun=true</c> lee un CSV o XLSX y devuelve un reporte
-/// por fila sin guardar nada, con las mismas reglas que la edición (API-033). La importación que guarda
-/// es API-039; mientras tanto, sin <c>dryRun=true</c> responde 400.
+/// por fila sin guardar nada, con las mismas reglas que la edición (API-033). Sin <c>dryRun</c> guarda
+/// las filas válidas (API-039, <see cref="GuardarAsync"/>).
 /// API-046: <c>GET /api/admin/products/export?formato=csv|xlsx</c> descarga todos los productos con las
 /// mismas columnas, neutralizando los textos que una hoja de cálculo tomaría como fórmula.
 /// </summary>
-public static class ProductosImportacion
+public static partial class ProductosImportacion
 {
     public const string ContentTypeCsv = "text/csv; charset=utf-8";
     public const string ContentTypeXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -50,15 +53,9 @@ public static class ProductosImportacion
         ArgumentNullException.ThrowIfNull(admin);
 
         admin.MapPost(ProductosEndpoints.Ruta + "/import", async Task<IResult> (
-            IFormFile? archivo, bool? dryRun, SitioDbContext db, IHojaCalculo hojas, IValidator<EditarProducto> validador, CancellationToken ct) =>
+            IFormFile? archivo, bool? dryRun, SitioDbContext db, IHojaCalculo hojas, IValidator<EditarProducto> validador,
+            ICurrentUser usuario, ClaimsPrincipal principal, TimeProvider reloj, CancellationToken ct) =>
         {
-            if (dryRun != true)
-            {
-                return Problema("importacion_no_disponible",
-                    "Por ahora solo se admite la simulación (dryRun=true), que revisa el archivo sin guardar nada.",
-                    "La importación que guarda todavía no está disponible.");
-            }
-
             if (archivo is null || archivo.Length == 0)
             {
                 return Problema("archivo_requerido", "Adjunta el archivo CSV o XLSX en el campo 'archivo'.");
@@ -99,7 +96,14 @@ public static class ProductosImportacion
             }
 
             var datos = filas.SkipWhile(f => f != encabezado).Skip(1).Where(f => !EstaVacia(f)).Select(f => Interpretar(f, indices)).ToList();
-            return TypedResults.Ok(await ValidarAsync(db, validador, datos, ct));
+            var (reporte, preparadas) = await ValidarAsync(db, validador, datos, ct);
+            if (dryRun == true)
+            {
+                return TypedResults.Ok(reporte);
+            }
+
+            var puedeExistencias = principal.HasClaim(ClaimsSitio.Permiso, Permisos.InventarioAjustar);
+            return TypedResults.Ok(await GuardarAsync(db, reporte, preparadas, puedeExistencias, usuario.UserName ?? "system", reloj, ct));
         })
         // Igual que el alta de producto: el formulario multipart se protege con el CSRF del grupo (SEC-012).
         .DisableAntiforgery()
@@ -165,7 +169,7 @@ public static class ProductosImportacion
     /// más lo que pide la BD (SKU, categorías y marcas existentes y activas, unidad, clave SAT, código de
     /// barras y nombre únicos, también dentro del archivo). Todo se carga con pocas consultas, no una por fila.
     /// </summary>
-    private static async Task<ReporteImportacion> ValidarAsync(
+    private static async Task<(ReporteImportacion Reporte, List<FilaPreparada> Preparadas)> ValidarAsync(
         SitioDbContext db, IValidator<EditarProducto> validador, List<FilaProductoImportada> filas, CancellationToken ct)
     {
         var productos = await db.Productos.AsNoTracking()
@@ -198,7 +202,16 @@ public static class ProductosImportacion
         var codigosRepetidos = Repetidos(filas.Select(f => f.CodigoBarras), StringComparer.Ordinal);
         var nombresRepetidos = Repetidos(filas.Where(f => f.Estado != EstadoProducto.Inactivo).Select(f => f.Nombre is null ? null : ClaveNombre(f.Nombre)), StringComparer.Ordinal);
 
+        // API-039: la existencia inicial entra al A01 (el que vende en línea) de una sucursal activa.
+        var principales = filas.Any(f => f.ExistenciaInicial is not null)
+            ? await (from s in db.Sucursales.AsNoTracking()
+                     join a in db.Almacenes.AsNoTracking() on s.Id equals a.SucursalId
+                     where s.Activa && a.EsPrincipal && a.Activo
+                     select new AlmacenPrincipal(s.Abreviatura, a.Id)).ToListAsync(ct)
+            : [];
+
         var reporte = new List<FilaReporteImportacion>(filas.Count);
+        var preparadas = new List<FilaPreparada>(filas.Count);
         foreach (var f in filas)
         {
             var errores = new List<ErrorImportacion>(f.Errores);
@@ -292,11 +305,65 @@ public static class ProductosImportacion
                 RevisarPublicable(f, categorias.FirstOrDefault(c => categoriaIds.Count > 0 && c.Id == categoriaIds[0]), unidadId, errores, Error);
             }
 
+            var almacenId = AlmacenDeExistencia(f, existente is not null, principales, Error);
+
             reporte.Add(new FilaReporteImportacion(f.Fila, errores.Count == 0, errores));
+            if (errores.Count == 0)
+            {
+                preparadas.Add(new FilaPreparada(f, existente?.Id, cmd, categoriaIds, marcaIds, almacenId));
+            }
         }
 
         var validas = reporte.Count(r => r.Valida);
-        return new ReporteImportacion(reporte.Count, validas, reporte.Count - validas, reporte);
+        return (new ReporteImportacion(reporte.Count, validas, reporte.Count - validas, reporte), preparadas);
+    }
+
+    /// <summary>
+    /// API-039: almacén donde entra la existencia inicial, o <c>null</c> si la fila no trae (o trae 0).
+    /// Solo aplica a productos nuevos: para uno existente se usa una entrada de inventario (API-042).
+    /// </summary>
+    private static Guid? AlmacenDeExistencia(FilaProductoImportada f, bool existe, List<AlmacenPrincipal> principales, Action<string, string> error)
+    {
+        if (f.ExistenciaInicial is not { } cantidad || cantidad == 0)
+        {
+            return null;
+        }
+
+        if (cantidad < 0)
+        {
+            error(ExistenciaInicial, "La existencia inicial no puede ser negativa.");
+            return null;
+        }
+
+        if (existe)
+        {
+            error(ExistenciaInicial, "La existencia inicial solo se captura al dar de alta (SKU vacío); para un producto existente registra una entrada de inventario.");
+            return null;
+        }
+
+        if (f.Sucursal is { } abreviatura)
+        {
+            var coincidencias = principales.Where(p => string.Equals(p.Sucursal, abreviatura, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (coincidencias.Count != 1)
+            {
+                error(Sucursal, coincidencias.Count == 0
+                    ? $"No hay una sucursal activa con la abreviatura «{abreviatura}»."
+                    : $"Hay varias sucursales activas con la abreviatura «{abreviatura}».");
+                return null;
+            }
+
+            return coincidencias[0].AlmacenId;
+        }
+
+        if (principales.Count != 1)
+        {
+            error(Sucursal, principales.Count == 0
+                ? "No hay una sucursal activa donde registrar la existencia inicial."
+                : "Escribe la abreviatura de la sucursal donde entra la existencia inicial.");
+            return null;
+        }
+
+        return principales[0].AlmacenId;
     }
 
     /// <summary>
@@ -371,6 +438,12 @@ public static class ProductosImportacion
         title: title,
         detail: detail,
         extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    private sealed record AlmacenPrincipal(string Sucursal, Guid AlmacenId);
+
+    /// <summary>API-039: fila válida con todo resuelto (ids de categorías, marcas y unidad) lista para guardar.</summary>
+    private sealed record FilaPreparada(
+        FilaProductoImportada Fila, Guid? ProductoId, EditarProducto Cmd, List<Guid> CategoriaIds, List<Guid> MarcaIds, Guid? AlmacenId);
 
     private sealed record Existente(Guid Id, string Sku, string? CodigoBarras, string Nombre, EstadoProducto Estado, string? ClaveProdServ, Guid? UnidadMedidaId);
 
