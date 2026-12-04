@@ -102,6 +102,15 @@ Las pantallas reales llegan en las tareas `ADM-xxx` (ver `../task/04-Admin-Web/`
 - orden por arrastre (sin búsqueda activa) o con los botones subir y bajar;
 - activar y desactivar. Si la marca tiene productos publicados, se pide confirmación diciendo cuántos.
 
+## Productos: lista y lector de código de barras (ADM-021, ADM-022)
+
+`/productos` (permiso `productos.ver`):
+
+- **Lista paginada (API-037).** SKU, nombre con su código de barras, categoría principal, precio, disponible (o "Agotado"), estado y cuántos datos le faltan para publicarse (el detalle va en el texto alternativo del indicador).
+- **Filtros en la URL** (`components/productos/lista.ts`), para compartir o volver con "Atrás": búsqueda (nombre sin acentos, SKU o código), estado, categoría, marca, "Le falta…" (precio, categoría principal, clave SAT, unidad, objeto de impuesto o imagen principal) y existencias (agotados o pocas existencias). Un valor inválido en la URL se ignora. Sin resultados se ofrece "Limpiar filtros".
+- **Lector de código de barras.** El campo de búsqueda tiene el foco al entrar. El lector escribe el código y manda Enter: si es un código de 8, 12, 13 o 14 dígitos se busca el producto con **ese código exacto** (la API busca por "contiene") y se abre. Si no existe, se avisa y se ofrece el alta rápida. Mientras se teclea un código no se filtra la lista; con texto normal, Enter aplica la búsqueda sin esperar.
+- **Alta rápida (ADM-022).** "Nuevo producto" pide nombre e imagen y abre el formulario completo del borrador.
+
 ## Subida de imágenes (ADM-013)
 
 `SubirImagen.vue` (`uso`: hero, seccion, producto o logo; `ruta`: endpoint de la API; `metodo`: POST o PUT).
