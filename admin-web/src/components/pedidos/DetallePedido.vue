@@ -4,6 +4,7 @@ import Message from 'primevue/message'
 
 import { api, ApiError } from '@/api/http'
 import EstadoBadge from '@/components/comunes/EstadoBadge.vue'
+import AccionesPedido from './AccionesPedido.vue'
 import { enlaceLlamar, enlaceWhatsApp } from './contacto'
 import { ETIQUETA_METODO, ETIQUETA_TIPO } from './filtros'
 
@@ -11,6 +12,8 @@ import { ETIQUETA_METODO, ETIQUETA_TIPO } from './filtros'
  * ADM-032: detalle de un pedido (API-052) para el panel lateral de la lista: cliente, entrega,
  * líneas, totales, factura (con aviso si difiere del cliente del catálogo), pagos e historial.
  * Un 404 es un pedido que no existe o es de otra sucursal (SEC-009).
+ * ADM-033: debajo del encabezado, las acciones que proceden; tras cada una (o tras un 409 porque
+ * el pedido cambió mientras tanto) se recarga sin perder el aviso.
  */
 export interface PedidoDetalleApi {
   id: string
@@ -66,16 +69,21 @@ export interface PedidoDetalleApi {
 }
 
 const props = defineProps<{ id: string }>()
-const emit = defineEmits<{ cargado: [pedido: PedidoDetalleApi] }>()
+const emit = defineEmits<{ cargado: [pedido: PedidoDetalleApi]; cambiado: [] }>()
 
 const pedido = ref<PedidoDetalleApi | null>(null)
 const cargando = ref(false)
 const error = ref<string | null>(null)
+const aviso = ref<{ tipo: 'success' | 'warn'; texto: string } | null>(null)
 
-async function cargar() {
-  cargando.value = true
+/** `silencioso`: recarga sin vaciar el panel (después de una acción). */
+async function cargar(silencioso = false) {
+  if (!silencioso) {
+    cargando.value = true
+    pedido.value = null
+    aviso.value = null
+  }
   error.value = null
-  pedido.value = null
   try {
     pedido.value = await api<PedidoDetalleApi>(`/orders/${props.id}`)
     emit('cargado', pedido.value)
@@ -93,6 +101,21 @@ watch(
   () => void cargar(),
   { immediate: true },
 )
+
+async function accionHecha(texto: string) {
+  aviso.value = { tipo: 'success', texto }
+  await cargar(true)
+  emit('cambiado')
+}
+
+async function accionEnConflicto(texto: string) {
+  aviso.value = {
+    tipo: 'warn',
+    texto: `El pedido cambió mientras tanto y lo recargamos: ${texto}`,
+  }
+  await cargar(true)
+  emit('cambiado')
+}
 defineExpose({ cargar })
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
@@ -170,6 +193,17 @@ const direccionTexto = computed(() => {
           Cancelado con dinero cobrado: falta registrar el reembolso.
         </Message>
       </header>
+
+      <Message
+        v-if="aviso"
+        :severity="aviso.tipo"
+        :closable="false"
+        data-testid="aviso-accion"
+        role="status"
+      >
+        {{ aviso.texto }}
+      </Message>
+      <AccionesPedido :pedido="pedido" @actualizado="accionHecha" @conflicto="accionEnConflicto" />
 
       <div class="detalle-pedido__acciones" data-testid="acciones-contacto">
         <a v-if="llamar" :href="llamar" class="detalle-pedido__accion" data-testid="llamar">

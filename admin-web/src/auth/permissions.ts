@@ -8,6 +8,8 @@
 export const Permisos = {
   contenidoVer: 'contenido.ver',
   pedidosVer: 'pedidos.ver',
+  pedidosGestionar: 'pedidos.gestionar',
+  pedidosMarcarPagado: 'pedidos.marcar_pagado',
   productosVer: 'productos.ver',
   inventarioVer: 'inventario.ver',
   clientesVer: 'clientes.ver',

@@ -386,7 +386,7 @@ const telefono = (t: string) =>
       class="pedidos__panel"
       data-testid="panel-pedido"
     >
-      <DetallePedido v-if="pedidoAbierto" :id="pedidoAbierto" />
+      <DetallePedido v-if="pedidoAbierto" :id="pedidoAbierto" @cambiado="cargar" />
     </Drawer>
   </section>
 </template>
