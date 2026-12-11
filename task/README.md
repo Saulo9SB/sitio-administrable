@@ -32,6 +32,7 @@ Fuente: documentos `01`–`07` y `analisis/` de `sitio-administrable`. Prevalece
 | [07-QA](07-QA/README.md) — Calidad y pruebas transversales | QA | 20 | 43.0 |
 | [08-Documentacion](08-Documentacion/README.md) — Documentación | DOC | 10 | 16.8 |
 | [09-Despliegue](09-Despliegue/README.md) — Despliegue y puesta en producción | DEP | 9 | 17.0 |
+| [10-Estetica](10-Estetica/README.md) — Módulo Estética: servicios, agenda y reservaciones (doc 08) | EST | 40 | 161.5 |
 | [Backlog](Backlog/README.md) — Fuera de alcance v1 | BKL | — | — |
 
 ## Hitos

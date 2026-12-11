@@ -21,7 +21,7 @@ sitio-administrable/
 ├── .github/workflows/ ← CI: backend.yml, admin-web.yml, public-web.yml, tema.yml, secrets.yml (gitleaks)
 ├── docs/             ← Documentación técnica, ADR e inventario de secretos (docs/secretos)
 ├── task/             ← Plan de tareas atómicas (empieza por task/README.md)
-├── 01…07-*.md        ← Requerimientos y decisiones
+├── 01…08-*.md        ← Requerimientos y decisiones (08: módulo Estética)
 ```
 
 ## Desarrollo local
@@ -92,6 +92,7 @@ Cómo trabajar con ramas, commits y PR: [CONTRIBUTING.md](CONTRIBUTING.md).
 | 06 | [Catálogo de productos y categorías](06-catalogo-productos.md) | Alta rápida con imagen y nombre (borrador), publicación al completar, SKU automático, código de barras opcional, datos SAT sugeridos por categoría |
 | ADR | [Decisiones de arquitectura](docs/adr/README.md) | ADR-001: monolito modular .NET + Nuxt + PostgreSQL |
 | 07 | [Requerimientos cerrados y recomendaciones](07-requerimientos-cerrados.md) | Consolidación funcional, UX, arquitectura y BD; propuestas cerradas para comenzar implementación |
+| 08 | [Módulo Estética: servicios, agenda y reservaciones](08-estetica-agenda-reservas.md) | Servicios con precio y duración por sucursal, horarios con comida y días no laborables, especialistas, agenda que solo ofrece huecos reales, reserva sin cuenta con el celular como llave, cobro y consultas. UX por páginas atómicas y paleta rosa nude y dorado |
 
 > **Fuente de implementación:** el documento `07-requerimientos-cerrados.md` consolida las recomendaciones aprobadas en esta revisión. Las decisiones nuevas o contradictorias deben registrarse en `02-decisiones.md` antes de cambiarlo.
 
