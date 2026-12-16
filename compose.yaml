@@ -6,6 +6,7 @@ name: sitio-administrable
 services:
   db:
     image: postgres:17-alpine
+    container_name: sitio-administrable-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -27,6 +28,7 @@ services:
 
   migrate:
     profiles: ["setup"]
+    container_name: sitio-administrable-migrate
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -41,6 +43,7 @@ services:
   db-roles:
     profiles: ["setup"]
     image: postgres:17-alpine
+    container_name: sitio-administrable-db-roles
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-sitio}
@@ -66,6 +69,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: runtime
+    container_name: sitio-administrable-admin-api
     restart: unless-stopped
     environment:
       ConnectionStrings__Sitio: "Host=db;Port=5432;Database=${POSTGRES_DB:-sitio};Username=sitio_admin_api;Password=${SITIO_DB_PASSWORD:?Definir SITIO_DB_PASSWORD en .env}"
@@ -84,6 +88,7 @@ services:
 
   admin-seed:
     profiles: ["setup"]
+    container_name: sitio-administrable-admin-seed
     build: *api-build
     environment:
       ConnectionStrings__Sitio: "Host=db;Port=5432;Database=${POSTGRES_DB:-sitio};Username=sitio_admin_api;Password=${SITIO_DB_PASSWORD:?Definir SITIO_DB_PASSWORD en .env}"
@@ -106,6 +111,7 @@ services:
       args:
         VITE_IMAGENES_ORIGEN: ${IMAGES_ORIGIN:?Definir IMAGES_ORIGIN en .env}
         VITE_NOMBRE_COMERCIAL: ${NOMBRE_COMERCIAL:-Tienda}
+    container_name: sitio-administrable-admin-web
     restart: unless-stopped
     ports:
       - "${ADMIN_PORT:-5173}:80"
@@ -116,6 +122,7 @@ services:
     build:
       context: .
       dockerfile: public-web/Dockerfile
+    container_name: sitio-administrable-public-web
     restart: unless-stopped
     environment:
       # Rol de solo lectura. Usa contraseñas sin caracteres que rompan la URL
@@ -131,6 +138,7 @@ services:
 
   images:
     image: caddy:2-alpine
+    container_name: sitio-administrable-images
     restart: unless-stopped
     ports:
       - "${IMAGES_PORT:-8443}:443"
